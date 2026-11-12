@@ -1,6 +1,6 @@
 {
   "name": "Prometheus CAD Agent",
-  "description": "Extracts and publishes a table that can be plotted.",
+  "description": "Builds simple parametric CAD geometry with build123d and publishes STEP files, with an STL preview that renders in the chat.",
   "version": "1.0.0",
   "capabilities": {
     "streaming": true,
@@ -8,98 +8,81 @@
   },
   "skills": [
     {
-      "id": "cad_extract_table",
-      "name": "Table Extraction",
-      "description": "Find one table in an uploaded markdown document by matching the user's description against the table captions, parse it, and publish it as a table artifact with clean numeric columns.",
-      "usage_notes": "Use when the user refers to a table inside a markdown/text document. To plot the extracted table, pass the returned table_artifact_id to cad_plot_table. Not for CSV files: those can be plotted directly. If the user's request is vauge or they don't specify which table in the file, don't pick one at random, ask for clarification. If there are no tables, error.",
-      "tags": [
-        "table",
-        "markdown",
-        "extract"
+      "id": "cad_create_shape",
+      "name": "Create CAD Shape",
+      "description": "Create one simple solid as a CAD (STEP) file: a box, cylinder, tube (hollow cylinder), sphere, cone, torus, or hexagonal prism, centered on the origin with its axis along z. Also publishes an STL preview that renders in the chat. Returns the step_artifact_id, the volume, and the bounding box.",
+      "usage_notes": "Use when the user asks for a CAD model, STEP file, or solid of one basic shape with given dimensions. Pass the dimensions the user gave, with units (default cm); leave out the ones they did not give and the user is asked for them. Not for reactor pin cells: use cad_create_pin_cell for a fuel pin with cladding and moderator.",
+      "requires_approval": false,
+      "expected_duration_seconds": 15,
+      "output_format": "JSON with keys: status, message, step_artifact_id, stl_artifact_id, units, volume, bounding_box, solids, shape, dimensions",
+      "tags": ["cad", "step", "build123d", "geometry"],
+      "examples": [
+        "Make a STEP file of a cylinder with radius 2 cm and height 10 cm.",
+        "Create a tube 50 mm long, outer radius 10 mm, inner radius 8 mm.",
+        "I need a hexagonal prism 5 cm across the flats and 20 cm tall."
       ],
       "inputSchema": {
         "type": "object",
         "properties": {
-          "document_artifact_id": {
+          "shape": {
             "type": "string",
-            "x_artifact_ref": "single",
-            "description": "The markdown document artifact."
+            "title": "Shape",
+            "enum": ["box", "cylinder", "tube", "sphere", "cone", "torus", "hex_prism"],
+            "description": "The kind of solid. tube = hollow cylinder; hex_prism = hexagonal prism."
           },
-          "table_description": {
+          "units": {
             "type": "string",
-            "description": "How the user referred to the table, in their words, e.g. 'the table with population data'. Matched against the table captions by meaning."
-          }
+            "enum": ["mm", "cm", "m", "in"],
+            "description": "The length unit of every dimension. Default: cm."
+          },
+          "length": {"type": "number", "description": "box: size along x."},
+          "width": {"type": "number", "description": "box: size along y."},
+          "height": {"type": "number", "description": "box, cylinder, tube, cone, hex_prism: size along z."},
+          "radius": {"type": "number", "description": "cylinder, sphere: radius (half the diameter)."},
+          "outer_radius": {"type": "number", "description": "tube: outer radius."},
+          "inner_radius": {"type": "number", "description": "tube: inner radius, smaller than outer_radius."},
+          "bottom_radius": {"type": "number", "description": "cone: radius at the bottom."},
+          "top_radius": {"type": "number", "description": "cone: radius at the top; 0 for a pointed cone."},
+          "major_radius": {"type": "number", "description": "torus: distance from the center to the middle of the tube."},
+          "minor_radius": {"type": "number", "description": "torus: radius of the tube, smaller than major_radius."},
+          "flat_to_flat": {"type": "number", "description": "hex_prism: distance across the flats of the hexagon."},
+          "name": {"type": "string", "description": "A file name for the result, without extension. Optional."},
+          "export_stl": {"type": "boolean", "description": "Also publish an STL preview mesh. Default: true."}
         },
-        "required": [
-          "document_artifact_id",
-          "table_description"
-        ]
-      },
-      "output_format": "JSON with keys: status, table_artifact_id, caption, columns, numeric_columns, row_count, why_this_table"
+        "required": ["shape"]
+      }
     },
     {
-      "id": "cad_plot_table",
-      "name": "Table Plot Analysis",
-      "description": "Plot one or more numeric Y columns against an X column as a PNG line, scatter, or grouped bar chart. Multiple series share one Y axis and have a legend. Works on an uploaded CSV file or on a table produced by cad_extract_table. If the user names no columns, call it with only table_artifact_id: the skill asks, offering the real column names. Do not guess columns.",
-      "usage_notes": "Use for 'plot', 'chart', 'graph' requests on tabular data. For a table inside a markdown document, call cad_extract_table first and pass its table_artifact_id here. Not for markdown documents directly. Column names may be approximate ('temperature').",
+      "id": "cad_create_pin_cell",
+      "name": "Create PWR Pin Cell",
+      "description": "Create a pressurized water reactor (PWR) fuel pin cell as a CAD (STEP) assembly of named solids: UO2 fuel, helium gap, Zircaloy clad, and borated water in a square cell. Defaults reproduce the OpenMC pincell example (fuel radius 0.39218 cm, clad inner radius 0.40005 cm, clad outer radius 0.4572 cm, pitch 1.25984 cm, height 2 cm). Also publishes a cutaway STL preview. Returns the step_artifact_id and the volume of each region.",
+      "usage_notes": "Use when the user asks for a fuel pin, pin cell, or unit cell of a PWR or light water reactor as CAD geometry, e.g. for CAD-based Monte Carlo (DAGMC). Pass only the dimensions the user changed; leave the others out to keep the OpenMC defaults. Not for a lone cylinder or tube: use cad_create_shape.",
       "requires_approval": false,
-      "expected_duration_seconds": 5,
-      "output_format": "JSON with keys: status, artifact_id, x_column, y_columns, kind, x_scale, y_scale; legacy y_column is the sole Y column for single-series plots and null for multiple series",
-      "tags": [
-        "plot",
-        "chart",
-        "csv",
-        "table"
+      "expected_duration_seconds": 20,
+      "output_format": "JSON with keys: status, message, step_artifact_id, stl_artifact_id, units, volume, bounding_box, solids, parts (volume per region), parameters, defaults_from, materials",
+      "tags": ["cad", "step", "reactor", "pwr", "pin cell", "openmc"],
+      "examples": [
+        "Create a PWR pin cell like the OpenMC example.",
+        "Make a pin cell with pitch 1.26 cm and a 100 cm height, without the water."
       ],
       "inputSchema": {
         "type": "object",
         "properties": {
-          "table_artifact_id": {
+          "units": {
             "type": "string",
-            "x_artifact_ref": "single",
-            "description": "Artifact ID of an uploaded CSV file, or the table_artifact_id returned by cad_extract_table."
+            "enum": ["mm", "cm", "m", "in"],
+            "description": "The length unit of every dimension. Default: cm. Defaults are converted to this unit."
           },
-          "x_column": {
-            "type": "string",
-            "description": "The name of the x axis, or the name of the column (approximate ok)"
-          },
-          "y_column": {
-            "type": "string",
-            "description": "One numeric Y column, for compatibility with single-series requests. Use y_columns for multiple series."
-          },
-          "y_columns": {
-            "type": "array",
-            "items": {"type": "string"},
-            "uniqueItems": true,
-            "description": "Numeric Y columns to plot, in legend order (exact names or unique substrings). Takes precedence over y_column. If omitted, the skill asks for a column using the real names."
-          },
-          "title": {
-            "type": "string",
-            "description": "Optional plot title. Defaults to readable selected column labels with units, in y vs x order. The source caption is preserved in artifact metadata."
-          },
-          "x_scale": {
-            "type": "string",
-            "enum": ["linear", "log"],
-            "description": "X axis scale; defaults to linear. Use log only when requested, with numeric, strictly positive x values."
-          },
-          "y_scale": {
-            "type": "string",
-            "enum": ["linear", "log"],
-            "description": "Y axis scale; defaults to linear. Use log for a requested logarithmic y axis with strictly positive values. For a log-log plot set both scales to log."
-          },
-          "kind": {
-            "type": "string",
-            "description": "Chart type. Use bar for comparisons across text categories on the x axis. Defaults to line when omitted.",
-            "enum": [
-              "line",
-              "scatter",
-              "bar"
-            ]
-          }
+          "fuel_radius": {"type": "number", "description": "Outer radius of the fuel pellet. Default 0.39218 cm."},
+          "clad_inner_radius": {"type": "number", "description": "Inner radius of the cladding (the gap lies between the fuel and this radius). Default 0.40005 cm."},
+          "clad_outer_radius": {"type": "number", "description": "Outer radius of the cladding; less than half the pitch. Default 0.4572 cm."},
+          "pitch": {"type": "number", "description": "Side of the square cell (pin-to-pin distance). Default 1.25984 cm."},
+          "height": {"type": "number", "description": "Axial height, centered on z = 0. Default 2 cm."},
+          "include_moderator": {"type": "boolean", "description": "Include the water region around the pin. Default: true."},
+          "name": {"type": "string", "description": "A file name for the result, without extension. Optional."},
+          "export_stl": {"type": "boolean", "description": "Also publish a cutaway STL preview mesh. Default: true."}
         },
-        "required": [
-          "table_artifact_id"
-        ]
+        "required": []
       }
     }
   ]

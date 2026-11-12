@@ -12,7 +12,7 @@ execution:
   on_error: fail_fast
 steps:
   - id: run_primary_skill
-    skill_id: cad_plot_table
+    skill_id: cad_create_pin_cell
     is_final: true
     params:
       input_data:

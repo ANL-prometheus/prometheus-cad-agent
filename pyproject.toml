@@ -1,12 +1,12 @@
 [project]
 name = "prometheus-cad-agent"
 version = "0.1.0"
-description = "Extracts and publishes a table that can be plotted."
+description = "Builds simple parametric CAD geometry with build123d and publishes STEP files."
 requires-python = ">=3.12"
 dependencies = [
-    "matplotlib>=3.9",
-    "markdown-it-py>=3.0",  # parses the tables in uploaded markdown
-    "pandas>=2.2",
+    # CAD kernel: build123d on OpenCascade (cadquery-ocp). The image needs libgl1
+    # (see Dockerfile).
+    "build123d>=0.13",
 ]
 
 [dependency-groups]
