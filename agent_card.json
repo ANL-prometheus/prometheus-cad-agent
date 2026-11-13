@@ -1,6 +1,6 @@
 {
   "name": "Prometheus CAD Agent",
-  "description": "Builds simple parametric CAD geometry with build123d and publishes STEP files, with an STL preview, and shows CAD models as PNG images with front, top, and isometric views: shaded 3D renders or 2D line drawings.",
+  "description": "Builds simple parametric CAD geometry with build123d and publishes STEP files, and shows CAD models as PNG images with front, top, and isometric views: shaded 3D renders or 2D line drawings.",
   "version": "1.0.0",
   "capabilities": {
     "streaming": true,
@@ -10,11 +10,11 @@
     {
       "id": "cad_create_shape",
       "name": "Create CAD Shape",
-      "description": "Create one simple solid as a CAD (STEP) file: a box, cylinder, tube (hollow cylinder), sphere, cone, torus, or hexagonal prism, centered on the origin with its axis along z. Also publishes an STL preview that renders in the chat. Returns the step_artifact_id, the volume, and the bounding box.",
+      "description": "Create one simple solid as a CAD (STEP) file: a box, cylinder, tube (hollow cylinder), sphere, cone, torus, or hexagonal prism, centered on the origin with its axis along z. Returns the step_artifact_id, the volume, and the bounding box.",
       "usage_notes": "Use when the user asks for a CAD model, STEP file, or solid of one basic shape with given dimensions. Pass the dimensions the user gave, with units (default cm); leave out the ones they did not give and the user is asked for them. To show the result as pictures, pass the returned step_artifact_id to cad_render_views (shaded 3D) or cad_draw_views (line drawing). Not for reactor pin cells: use cad_create_pin_cell for a fuel pin with cladding and moderator.",
       "requires_approval": false,
       "expected_duration_seconds": 15,
-      "output_format": "JSON with keys: status, message, step_artifact_id, stl_artifact_id, units, volume, bounding_box, solids, shape, dimensions",
+      "output_format": "JSON with keys: status, message, step_artifact_id, units, volume, bounding_box, solids, shape, dimensions",
       "tags": ["cad", "step", "build123d", "geometry"],
       "examples": [
         "Make a STEP file of a cylinder with radius 2 cm and height 10 cm.",
@@ -46,8 +46,7 @@
           "major_radius": {"type": "number", "description": "torus: distance from the center to the middle of the tube."},
           "minor_radius": {"type": "number", "description": "torus: radius of the tube, smaller than major_radius."},
           "flat_to_flat": {"type": "number", "description": "hex_prism: distance across the flats of the hexagon."},
-          "name": {"type": "string", "description": "A file name for the result, without extension. Optional."},
-          "export_stl": {"type": "boolean", "description": "Also publish an STL preview mesh. Default: true."}
+          "name": {"type": "string", "description": "A file name for the result, without extension. Optional."}
         },
         "required": ["shape"]
       }
@@ -55,11 +54,11 @@
     {
       "id": "cad_create_pin_cell",
       "name": "Create PWR Pin Cell",
-      "description": "Create a pressurized water reactor (PWR) fuel pin cell as a CAD (STEP) assembly of named solids: UO2 fuel, helium gap, Zircaloy clad, and borated water in a square cell. Defaults reproduce the OpenMC pincell example (fuel radius 0.39218 cm, clad inner radius 0.40005 cm, clad outer radius 0.4572 cm, pitch 1.25984 cm, height 2 cm). Also publishes a cutaway STL preview. Returns the step_artifact_id and the volume of each region.",
+      "description": "Create a pressurized water reactor (PWR) fuel pin cell as a CAD (STEP) assembly of named solids: UO2 fuel, helium gap, Zircaloy clad, and borated water in a square cell. Defaults reproduce the OpenMC pincell example (fuel radius 0.39218 cm, clad inner radius 0.40005 cm, clad outer radius 0.4572 cm, pitch 1.25984 cm, height 2 cm). Returns the step_artifact_id and the volume of each region.",
       "usage_notes": "Use when the user asks for a fuel pin, pin cell, or unit cell of a PWR or light water reactor as CAD geometry, e.g. for CAD-based Monte Carlo (DAGMC). Pass only the dimensions the user changed; leave the others out to keep the OpenMC defaults. To show the result as pictures, pass the returned step_artifact_id to cad_render_views (shaded 3D) or cad_draw_views (line drawing). Not for a lone cylinder or tube: use cad_create_shape.",
       "requires_approval": false,
       "expected_duration_seconds": 20,
-      "output_format": "JSON with keys: status, message, step_artifact_id, stl_artifact_id, units, volume, bounding_box, solids, parts (volume per region), parameters, defaults_from, materials",
+      "output_format": "JSON with keys: status, message, step_artifact_id, units, volume, bounding_box, solids, parts (volume per region), parameters, defaults_from, materials",
       "tags": ["cad", "step", "reactor", "pwr", "pin cell", "openmc"],
       "examples": [
         "Create a PWR pin cell like the OpenMC example.",
@@ -79,8 +78,7 @@
           "pitch": {"type": "number", "description": "Side of the square cell (pin-to-pin distance). Default 1.25984 cm."},
           "height": {"type": "number", "description": "Axial height, centered on z = 0. Default 2 cm."},
           "include_moderator": {"type": "boolean", "description": "Include the water region around the pin. Default: true."},
-          "name": {"type": "string", "description": "A file name for the result, without extension. Optional."},
-          "export_stl": {"type": "boolean", "description": "Also publish a cutaway STL preview mesh. Default: true."}
+          "name": {"type": "string", "description": "A file name for the result, without extension. Optional."}
         },
         "required": []
       }
@@ -88,8 +86,8 @@
     {
       "id": "cad_render_views",
       "name": "Render CAD Views",
-      "description": "Render a CAD model as one PNG image with three views side by side: front, top, and isometric. Assemblies (e.g. a pin cell) are shown with section cuts so the inner parts are visible, with a legend of the part names. Works on a STEP file from cad_create_shape or cad_create_pin_cell, or on an uploaded STEP or STL file. Returns the render_artifact_id.",
-      "usage_notes": "Use when the user wants to see, view, show, picture, or render a CAD model or STEP file. After cad_create_shape or cad_create_pin_cell, pass their step_artifact_id (not the stl_artifact_id). Leave section out unless the user asks for or against cut views. For a line drawing or technical drawing, use cad_draw_views instead. Not for creating geometry: create it first with cad_create_shape or cad_create_pin_cell.",
+      "description": "Render a CAD model as one PNG image with three views side by side: front, top, and isometric. Assemblies (e.g. a pin cell) are shown with section cuts so the inner parts are visible, with a legend of the part names. Works on a STEP file from cad_create_shape or cad_create_pin_cell, or on an uploaded STEP file. Returns the render_artifact_id.",
+      "usage_notes": "Use when the user wants to see, view, show, picture, or render a CAD model or STEP file. After cad_create_shape or cad_create_pin_cell, pass their step_artifact_id. Leave section out unless the user asks for or against cut views. For a line drawing or technical drawing, use cad_draw_views instead. Not for creating geometry: create it first with cad_create_shape or cad_create_pin_cell.",
       "requires_approval": false,
       "expected_duration_seconds": 30,
       "output_format": "JSON with keys: status, message, render_artifact_id, views, parts, sectioned",
@@ -103,12 +101,12 @@
         "properties": {
           "step_artifact_id": {
             "type": "string",
-            "description": "The model to render: the step_artifact_id returned by cad_create_shape or cad_create_pin_cell, or an uploaded STEP or STL file.",
+            "description": "The model to render: the step_artifact_id returned by cad_create_shape or cad_create_pin_cell, or an uploaded STEP file.",
             "x_artifact_ref": "single"
           },
           "section": {
             "type": "boolean",
-            "description": "Cut the model to show inner parts (half section in front, quarter cutaway in isometric). Default: on for assemblies of several parts, off for single solids. STL files are never cut."
+            "description": "Cut the model to show inner parts (half section in front, quarter cutaway in isometric). Default: on for assemblies of several parts, off for single solids."
           },
           "title": {"type": "string", "description": "A caption printed under the views. Optional."},
           "width": {"type": "integer", "description": "Image width in pixels, 600 to 3000. Default: 1500."}
@@ -120,7 +118,7 @@
       "id": "cad_draw_views",
       "name": "Draw CAD Line Views",
       "description": "Draw a CAD model as a 2D line drawing: one PNG image with three views side by side (front, top, isometric) at the same scale, visible edges solid and hidden edges dashed, like an engineering drawing. Works on a STEP file from cad_create_shape or cad_create_pin_cell, or on an uploaded STEP file. Returns the drawing_artifact_id.",
-      "usage_notes": "Use when the user asks for a line drawing, technical or engineering drawing, wireframe, sketch, outline, or 2D views of a CAD model. After cad_create_shape or cad_create_pin_cell, pass their step_artifact_id. For a shaded, colored 3D picture use cad_render_views instead. STEP only: STL files cannot be drawn (use cad_render_views for them).",
+      "usage_notes": "Use when the user asks for a line drawing, technical or engineering drawing, wireframe, sketch, outline, or 2D views of a CAD model. After cad_create_shape or cad_create_pin_cell, pass their step_artifact_id. For a shaded, colored 3D picture use cad_render_views instead. STEP files only.",
       "requires_approval": false,
       "expected_duration_seconds": 20,
       "output_format": "JSON with keys: status, message, drawing_artifact_id, views, hidden_lines, visible_edges, hidden_edges",

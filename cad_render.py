@@ -18,7 +18,7 @@ top (looking down -z), and isometric. Nothing here talks to the platform.
 Sections: for an assembly, the outer parts hide the inner ones, so the front view
 can drop the half of the model nearest the camera and the isometric view a
 quarter. The cuts are made on the exact B-rep (build123d) before tessellation, so
-the cut faces are clean. STL input has no B-rep and is never sectioned.
+the cut faces are clean. Input is STEP only: the agent has no use for STL meshes.
 
 Headless: VTK picks X11, then EGL, then OSMesa at runtime. A container has no
 display, so we ask for OSMesa directly (the image installs libosmesa6).
@@ -55,8 +55,7 @@ class RenderError(ValueError):
 class Part:
     label: str
     color: str
-    shape: bd.Shape | None = None  # the B-rep (STEP); None for STL
-    mesh: Any = None  # a pyvista.PolyData (STL), built lazily for STEP
+    shape: bd.Shape  # the exact B-rep from the STEP file
 
 
 # ---------------------------------------------------------------------------
@@ -64,19 +63,19 @@ class Part:
 # ---------------------------------------------------------------------------
 
 
-def detect_format(path: Path) -> str:
-    """'step' or 'stl', from the suffix, else from the content."""
-    suffix = path.suffix.lower()
-    if suffix in {".step", ".stp"}:
-        return "step"
-    if suffix == ".stl":
-        return "stl"
-    head = path.read_bytes()[:512]
-    if head.lstrip().startswith(b"ISO-10303-21"):
-        return "step"
-    if head.lstrip().lower().startswith(b"solid") or len(head) >= 84:
-        return "stl"
-    raise RenderError("That file is neither a STEP nor an STL file.")
+def require_step(path: Path) -> None:
+    """Raise RenderError unless ``path`` is a STEP file (by suffix or content)."""
+    if path.suffix.lower() in {".step", ".stp"}:
+        return
+    head = path.read_bytes()[:512].lstrip()
+    if head.startswith(b"ISO-10303-21"):
+        return
+    if path.suffix.lower() == ".stl" or head.lower().startswith(b"solid"):
+        raise RenderError(
+            "That looks like an STL mesh. This agent works with STEP files only: create the "
+            "model with cad_create_shape or cad_create_pin_cell, or upload a STEP file."
+        )
+    raise RenderError("That file is not a STEP file. This agent works with STEP files only.")
 
 
 def _color_for(label: str, index: int) -> str:
@@ -86,19 +85,8 @@ def _color_for(label: str, index: int) -> str:
 
 
 def load_parts(path: Path) -> list[Part]:
-    """The named parts of a STEP assembly (or the one solid), or one STL mesh."""
-    fmt = detect_format(path)
-    if fmt == "stl":
-        import pyvista as pv
-
-        try:
-            mesh = pv.read(str(path), force_ext=".stl")
-        except Exception as exc:  # VTK raises a variety of reader errors
-            raise RenderError(f"Could not read the STL file: {exc}") from None
-        if mesh.n_points == 0:
-            raise RenderError("The STL file has no triangles.")
-        return [Part(label=path.stem, color=PALETTE[0], mesh=mesh)]
-
+    """The named parts of a STEP assembly, or the one solid of a STEP file."""
+    require_step(path)
     try:
         shape = bd.import_step(path)
     except Exception as exc:  # OpenCascade raises plain exceptions on bad files
@@ -118,9 +106,7 @@ def load_parts(path: Path) -> list[Part]:
 
 
 def _bounds(parts: list[Part]) -> bd.BoundBox:
-    shapes = [p.shape for p in parts if p.shape is not None]
-    if not shapes:
-        raise RenderError("No B-rep to section.")
+    shapes = [p.shape for p in parts]
     box = shapes[0].bounding_box()
     for shape in shapes[1:]:
         box = box.add(shape.bounding_box())
@@ -129,8 +115,8 @@ def _bounds(parts: list[Part]) -> bd.BoundBox:
 
 def section(parts: list[Part], view: str) -> list[Part]:
     """Parts with the region facing the ``view`` camera removed: the -y half for
-    front, a +x/+y quarter for iso. Top and STL parts are returned unchanged."""
-    if view == "top" or any(p.shape is None for p in parts):
+    front, a +x/+y quarter for iso. The top view is returned unchanged."""
+    if view == "top":
         return parts
     box = _bounds(parts)
     size = max(box.size.X, box.size.Y, box.size.Z) * 2 + 1
@@ -149,11 +135,9 @@ def section(parts: list[Part], view: str) -> list[Part]:
 
 
 def to_mesh(part: Part, tolerance: float) -> Any:
-    """A pyvista.PolyData of the part (tessellated from the B-rep when needed)."""
+    """A pyvista.PolyData tessellated from the part's B-rep."""
     import pyvista as pv
 
-    if part.mesh is not None:
-        return part.mesh
     vertices, triangles = part.shape.tessellate(tolerance, 0.2)
     if not triangles:
         raise RenderError(f"Part '{part.label}' could not be tessellated.")
@@ -220,15 +204,10 @@ def render_views(
         raise RenderError("Nothing to render.")
     if sectioned is None:
         sectioned = len(parts) > 1
-    sectioned = sectioned and all(p.shape is not None for p in parts)
     width = int(min(max(width, 600), 3000))
     height = int(width * 0.36) + (40 if title else 0)
 
-    if parts[0].shape is not None:
-        diagonal = _bounds(parts).diagonal
-    else:
-        diagonal = float(np.linalg.norm(np.ptp(np.asarray(parts[0].mesh.points), axis=0)))
-    tolerance = max(diagonal, 1e-9) * 5e-4
+    tolerance = max(_bounds(parts).diagonal, 1e-9) * 5e-4
 
     with _RENDER_LOCK:
         plotter = pv.Plotter(off_screen=True, shape=(1, 3), window_size=(width, height), border=False)

@@ -37,9 +37,11 @@ FUEL_R_MM = 3.9218
 def files(tmp_path_factory):
     out = tmp_path_factory.mktemp("drawing")
     spec, _ = geo.PinCellSpec.from_params({}, "cm")
-    pin = geo.export_files(geo.make_pin_cell(spec), out, "pin", "cm", stl=False)
-    box = geo.export_files(geo.make_shape("box", {"length": 3, "width": 2, "height": 1}), out, "box", "cm")
-    return {"pin": pin.step, "box": box.step, "box_stl": box.stl, "dir": out}
+    pin = geo.export_step(geo.make_pin_cell(spec), out, "pin", "cm")
+    box = geo.export_step(geo.make_shape("box", {"length": 3, "width": 2, "height": 1}), out, "box", "cm")
+    stl = out / "box.stl"
+    stl.write_text("solid part\n  facet normal 0 0 1\n    outer loop\n      vertex 0 0 0\n      vertex 1 0 0\n      vertex 0 1 0\n    endloop\n  endfacet\nendsolid part\n")
+    return {"pin": pin, "box": box, "stl": stl, "dir": out}
 
 
 @pytest.fixture(scope="module")
@@ -62,8 +64,8 @@ def test_load_step_keeps_the_whole_assembly(pin_shape):
 
 
 def test_stl_is_refused(files):
-    with pytest.raises(cdw.DrawingError, match="need a STEP file"):
-        cdw.load_shape(files["box_stl"])
+    with pytest.raises(cr.RenderError, match="STEP files only"):
+        cdw.load_shape(files["stl"])
 
 
 def test_not_a_cad_file(tmp_path):

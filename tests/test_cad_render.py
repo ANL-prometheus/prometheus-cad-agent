@@ -26,14 +26,16 @@ import cad_render as cr
 
 @pytest.fixture(scope="module")
 def files(tmp_path_factory):
-    """A pin cell STEP, a tube STEP, and the tube's STL, written once."""
+    """A pin cell STEP, a tube STEP, and a small STL (to check it is refused), written once."""
     out = tmp_path_factory.mktemp("cad")
     spec, _ = geo.PinCellSpec.from_params({}, "cm")
-    pin = geo.export_files(geo.make_pin_cell(spec), out, "pin", "cm", stl=False)
-    tube = geo.export_files(
+    pin = geo.export_step(geo.make_pin_cell(spec), out, "pin", "cm")
+    tube = geo.export_step(
         geo.make_shape("tube", {"outer_radius": 2, "inner_radius": 1.5, "height": 6}), out, "tube", "cm"
     )
-    return {"pin": pin.step, "tube": tube.step, "tube_stl": tube.stl, "dir": out}
+    stl = out / "tube.stl"
+    stl.write_text("solid part\n  facet normal 0 0 1\n    outer loop\n      vertex 0 0 0\n      vertex 1 0 0\n      vertex 0 1 0\n    endloop\n  endfacet\nendsolid part\n")
+    return {"pin": pin, "tube": tube, "stl": stl, "dir": out}
 
 
 def _red_fraction(panel: np.ndarray) -> float:
@@ -47,16 +49,21 @@ def _red_fraction(panel: np.ndarray) -> float:
 # ---------------------------------------------------------------------------
 
 
-def test_detect_format(files, tmp_path):
-    assert cr.detect_format(files["pin"]) == "step"
-    assert cr.detect_format(files["tube_stl"]) == "stl"
+def test_require_step(files, tmp_path):
+    cr.require_step(files["pin"])
     renamed = tmp_path / "model.bin"
     renamed.write_bytes(files["pin"].read_bytes())
-    assert cr.detect_format(renamed) == "step"  # sniffed from the content
+    cr.require_step(renamed)  # recognized from the content
+    with pytest.raises(cr.RenderError, match="looks like an STL mesh"):
+        cr.require_step(files["stl"])
+    stl_renamed = tmp_path / "mesh.dat"
+    stl_renamed.write_bytes(files["stl"].read_bytes())
+    with pytest.raises(cr.RenderError, match="looks like an STL mesh"):
+        cr.require_step(stl_renamed)
     junk = tmp_path / "notes.txt"
     junk.write_text("hello")
-    with pytest.raises(cr.RenderError, match="neither a STEP nor an STL"):
-        cr.detect_format(junk)
+    with pytest.raises(cr.RenderError, match="not a STEP file"):
+        cr.require_step(junk)
 
 
 def test_load_pin_cell_parts(files):
@@ -67,12 +74,14 @@ def test_load_pin_cell_parts(files):
     assert all(p.shape is not None for p in parts)
 
 
-def test_load_single_solid_and_stl(files):
+def test_load_single_solid(files):
     (tube,) = cr.load_parts(files["tube"])
-    assert tube.shape is not None
+    assert tube.label and tube.shape.solids()
 
-    (mesh,) = cr.load_parts(files["tube_stl"])
-    assert mesh.shape is None and mesh.mesh.n_points > 0
+
+def test_load_refuses_stl(files):
+    with pytest.raises(cr.RenderError, match="STEP files only"):
+        cr.load_parts(files["stl"])
 
 
 def test_load_bad_step(tmp_path):
@@ -95,11 +104,6 @@ def test_section_removes_the_part_facing_the_camera(files, view, kept):
     assert [p.label for p in cut] == [p.label for p in parts]
     for before, after in zip(parts, cut):
         assert after.shape.volume == pytest.approx(kept * before.shape.volume, rel=1e-6)
-
-
-def test_stl_is_never_sectioned(files):
-    parts = cr.load_parts(files["tube_stl"])
-    assert cr.section(parts, "front") is parts
 
 
 # ---------------------------------------------------------------------------
@@ -130,12 +134,11 @@ def test_render_unsectioned_pin_cell_hides_the_fuel_from_the_front(files):
     assert _red_fraction(front) < 0.001  # only the water box is seen from the front
 
 
-def test_render_single_solid_and_stl(files):
-    for key in ("tube", "tube_stl"):
-        out = files["dir"] / f"{key}.png"
-        result = cr.render_views(cr.load_parts(files[key]), out, width=600)
-        assert result.sectioned is False
-        assert out.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+def test_render_single_solid(files):
+    out = files["dir"] / "tube.png"
+    result = cr.render_views(cr.load_parts(files["tube"]), out, width=600)
+    assert result.sectioned is False
+    assert out.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
 
 
 def test_render_width_is_clamped(files):

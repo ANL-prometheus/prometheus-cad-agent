@@ -95,16 +95,15 @@ async def test_pin_cell_openmc_defaults(context, event_queue, uploads):
 
     assert result["status"] == "success", result
     assert result["step_artifact_id"] == "art-1"
-    assert result["stl_artifact_id"] == "art-2"
+    assert "stl_artifact_id" not in result
     assert result["units"] == "cm"
     assert result["defaults_from"] == "OpenMC examples/pincell"
     assert result["parameters"]["pitch"] == 1.25984
     assert result["parts"]["fuel"] == pytest.approx(math_pi_r2h(0.39218, 2.0), rel=1e-5)
-    step, stl = uploads
+    (step,) = uploads  # the STEP file only
     assert step["mime_type"] == "model/step" and step["name"] == "pwr_pin_cell.step"
     assert step["labels"] == ["fuel", "gap", "clad", "water"]
     assert step["volume"] == pytest.approx(1.25984**2 * 2.0 * 1000, rel=1e-5)  # mm^3
-    assert stl["mime_type"] == "model/stl" and stl["size"] > 1000
     # Status lines were streamed (building, uploading).
     assert event_queue.enqueue_event.await_count >= 2
 
@@ -112,12 +111,11 @@ async def test_pin_cell_openmc_defaults(context, event_queue, uploads):
 async def test_pin_cell_custom_values_without_water(context, event_queue, uploads):
     result = await _make_agent()._execute(
         {"skill_id": PIN_CELL_SKILL, "height": 100, "include_moderator": False,
-         "export_stl": False, "name": "tall pin"},
+         "name": "tall pin"},
         context, event_queue,
     )
 
     assert result["status"] == "success", result
-    assert result["stl_artifact_id"] is None
     assert set(result["parts"]) == {"fuel", "gap", "clad"}
     assert "defaults for fuel_radius" in result["defaults_from"]
     assert [u["name"] for u in uploads] == ["tall_pin.step"]
@@ -196,7 +194,7 @@ def pin_step(tmp_path):
     import cad_geometry as geo
 
     spec, _ = geo.PinCellSpec.from_params({}, "cm")
-    return geo.export_files(geo.make_pin_cell(spec), tmp_path, "pwr_pin_cell", "cm", stl=False).step
+    return geo.export_step(geo.make_pin_cell(spec), tmp_path, "pwr_pin_cell", "cm")
 
 
 def _artifacts(agent, monkeypatch, files):
@@ -259,8 +257,7 @@ async def test_render_create_then_render_chain(context, event_queue, uploads, mo
 
     monkeypatch.setattr(PrometheusCADAgent, "send_deeplynx_artifact", keep_step)
     created = await agent._execute(
-        {"skill_id": SHAPE_SKILL, "shape": "tube", "outer_radius": 2, "inner_radius": 1, "height": 5,
-         "export_stl": False},
+        {"skill_id": SHAPE_SKILL, "shape": "tube", "outer_radius": 2, "inner_radius": 1, "height": 5},
         context, event_queue,
     )
     _artifacts(agent, monkeypatch, kept)
@@ -280,15 +277,18 @@ async def test_render_create_then_render_chain(context, event_queue, uploads, mo
     [
         ({}, "step_artifact_id is required"),
         ({"step_artifact_id": "missing"}, "not in this conversation"),
-        ({"step_artifact_id": "notes"}, "neither a STEP nor an STL"),
+        ({"step_artifact_id": "notes"}, "not a STEP file"),
+        ({"step_artifact_id": "mesh"}, "STEP files only"),
         ({"step_artifact_id": "notes", "width": "big"}, "width"),
     ],
 )
 async def test_render_errors(context, event_queue, uploads, monkeypatch, tmp_path, params, message):
     notes = tmp_path / "notes.txt"
     notes.write_text("not a model")
+    mesh = tmp_path / "ball.stl"
+    mesh.write_text("solid part\n  facet normal 0 0 1\n    outer loop\n      vertex 0 0 0\n      vertex 1 0 0\n      vertex 0 1 0\n    endloop\n  endfacet\nendsolid part\n")
     agent = _make_agent()
-    _artifacts(agent, monkeypatch, {"notes": notes})
+    _artifacts(agent, monkeypatch, {"notes": notes, "mesh": mesh})
 
     result = await agent._execute({"skill_id": RENDER_SKILL, **params}, context, event_queue)
 
@@ -339,17 +339,16 @@ async def test_draw_without_hidden_lines(context, event_queue, uploads, monkeypa
     [
         ({}, "step_artifact_id is required"),
         ({"step_artifact_id": "missing"}, "not in this conversation"),
-        ({"step_artifact_id": "mesh"}, "need a STEP file"),
-        ({"step_artifact_id": "notes"}, "neither a STEP nor an STL"),
+        ({"step_artifact_id": "mesh"}, "STEP files only"),
+        ({"step_artifact_id": "notes"}, "not a STEP file"),
         ({"step_artifact_id": "notes", "width": "big"}, "width"),
     ],
 )
 async def test_draw_errors(context, event_queue, uploads, monkeypatch, tmp_path, params, message):
-    import cad_geometry as geo
-
     notes = tmp_path / "notes.txt"
     notes.write_text("not a model")
-    mesh = geo.export_files(geo.make_shape("sphere", {"radius": 1}), tmp_path, "ball", "cm").stl
+    mesh = tmp_path / "ball.stl"
+    mesh.write_text("solid part\n  facet normal 0 0 1\n    outer loop\n      vertex 0 0 0\n      vertex 1 0 0\n      vertex 0 1 0\n    endloop\n  endfacet\nendsolid part\n")
     agent = _make_agent()
     _artifacts(agent, monkeypatch, {"notes": notes, "mesh": mesh})
 

@@ -83,12 +83,7 @@ class DrawingResult:
 
 def load_shape(path: Path) -> bd.Shape:
     """The whole model of a STEP file (an assembly stays one compound)."""
-    fmt = cad_render.detect_format(path)
-    if fmt != "step":
-        raise DrawingError(
-            "Line drawings need a STEP file: an STL is a triangle mesh without the exact "
-            "edges of the model. Use cad_render_views for STL files."
-        )
+    cad_render.require_step(path)
     try:
         shape = bd.import_step(path)
     except Exception as exc:  # OpenCascade raises plain exceptions on bad files

@@ -1,9 +1,9 @@
 # Prometheus CAD Agent
 
 Parametric CAD agent for the Prometheus platform. It builds simple geometry with
-[build123d](https://github.com/gumyr/build123d) (on OpenCascade) and publishes **STEP** files,
-plus an **STL** preview that the chat's 3D mesh viewer renders (STEP shows only as a download).
-It also shows CAD models as a **PNG** with front, top, and isometric views: shaded 3D renders
+[build123d](https://github.com/gumyr/build123d) (on OpenCascade) and publishes **STEP** files
+(the chat shows them as downloads). It works with STEP only: no STL meshes. To see a model, it
+renders STEP files as a **PNG** with front, top, and isometric views: shaded 3D renders
 ([PyVista](https://pyvista.org), offscreen) or 2D line drawings (hidden-line removal, SVG
 converted with [CairoSVG](https://cairosvg.org)).
 
@@ -11,10 +11,10 @@ converted with [CairoSVG](https://cairosvg.org)).
 
 | Skill id | Does | Inputs | Returns |
 |---|---|---|---|
-| `cad_create_shape` | One solid, centered on the origin, axis along z: `box`, `cylinder`, `tube`, `sphere`, `cone`, `torus`, `hex_prism`. Missing dimensions are asked for with a form. | `shape` (required), the dimensions of that shape, `units`, `name`, `export_stl` | `step_artifact_id`, `stl_artifact_id`, `volume`, `bounding_box`, `dimensions` |
-| `cad_create_pin_cell` | A PWR pin cell as a STEP assembly of named solids `fuel`, `gap`, `clad`, `water`. The STL preview is a cutaway (one quarter removed) so the rings show. | all optional: `fuel_radius`, `clad_inner_radius`, `clad_outer_radius`, `pitch`, `height`, `include_moderator`, `units`, `name`, `export_stl` | `step_artifact_id`, `stl_artifact_id`, `parts` (volume per region), `parameters`, `defaults_from`, `materials` |
-| `cad_render_views` | One PNG with three labeled views side by side: front, top, isometric. Assemblies are sectioned (half section in front, quarter cutaway in isometric) with a legend of the part names. | `step_artifact_id` (required; a STEP from the skills above, or an uploaded STEP or STL), `section`, `title`, `width` | `render_artifact_id`, `views`, `parts`, `sectioned` |
-| `cad_draw_views` | The same three views as a 2D line drawing at one common scale: visible edges solid, hidden edges dashed. STEP only (an STL has no exact edges). | `step_artifact_id` (required), `hidden_lines`, `title`, `width` | `drawing_artifact_id`, `views`, `hidden_lines`, `visible_edges`, `hidden_edges` |
+| `cad_create_shape` | One solid, centered on the origin, axis along z: `box`, `cylinder`, `tube`, `sphere`, `cone`, `torus`, `hex_prism`. Missing dimensions are asked for with a form. | `shape` (required), the dimensions of that shape, `units`, `name` | `step_artifact_id`, `volume`, `bounding_box`, `dimensions` |
+| `cad_create_pin_cell` | A PWR pin cell as a STEP assembly of named solids `fuel`, `gap`, `clad`, `water`. | all optional: `fuel_radius`, `clad_inner_radius`, `clad_outer_radius`, `pitch`, `height`, `include_moderator`, `units`, `name` | `step_artifact_id`, `parts` (volume per region), `parameters`, `defaults_from`, `materials` |
+| `cad_render_views` | One PNG with three labeled views side by side: front, top, isometric. Assemblies are sectioned (half section in front, quarter cutaway in isometric) with a legend of the part names. | `step_artifact_id` (required; a STEP from the skills above, or an uploaded STEP), `section`, `title`, `width` | `render_artifact_id`, `views`, `parts`, `sectioned` |
+| `cad_draw_views` | The same three views as a 2D line drawing at one common scale: visible edges solid, hidden edges dashed. | `step_artifact_id` (required), `hidden_lines`, `title`, `width` | `drawing_artifact_id`, `views`, `hidden_lines`, `visible_edges`, `hidden_edges` |
 
 **Pin cell defaults** come from OpenMC's
 [`examples/pincell/build_xml.py`](https://github.com/openmc-dev/openmc/blob/develop/examples/pincell/build_xml.py):
@@ -25,13 +25,12 @@ transport such as DAGMC. The material names of the example are returned with the
 itself carries only the part names.
 
 **Units.** Default `cm`; `mm`, `m`, `in` also work. The STEP file is always physically correct:
-OpenCascade stores it in mm and scales from the unit you chose. STL has no unit: its numbers are
-the model's numbers. The skills make no LLM calls; the orchestrator turns the request into numbers.
+OpenCascade stores it in mm and scales from the unit you chose. The skills make no LLM calls; the orchestrator turns the request into numbers.
 
 **Views.** Front looks along +y, top looks down -z (both with parallel projection, as in a
 drawing), isometric looks from (+1, +1, +1). Sections are cut on the exact B-rep before
 tessellation, so cut faces are clean; they are on by default for assemblies and off for single
-solids. STL files have no B-rep and are never cut. Parts named `fuel`, `gap`, `clad`, `water`
+solids. Parts named `fuel`, `gap`, `clad`, `water`
 keep their pin cell colors; other parts get a palette color.
 
 **Line drawings.** OpenCascade's hidden-line removal (build123d `project_to_viewport`) projects
@@ -55,10 +54,10 @@ orchestrator chains `cad_create_pin_cell` and `cad_render_views`), or *"Make a t
 
 | File | Purpose |
 |------|---------|
-| `agent.py` | The agent: a `PrometheusAgent` subclass; `_execute` dispatches on `skill_id`, asks for missing inputs, builds and renders in a worker thread, and uploads the STEP/STL/PNG files to DeepLynx. |
-| `cad_geometry.py` | Pure build123d code, no platform calls: the shapes, the pin cell, the cutaway, the summary, and the STEP/STL export. Copied into the image by its own `COPY` line. |
+| `agent.py` | The agent: a `PrometheusAgent` subclass; `_execute` dispatches on `skill_id`, asks for missing inputs, builds and renders in a worker thread, and uploads the STEP/PNG files to DeepLynx. |
+| `cad_geometry.py` | Pure build123d code, no platform calls: the shapes, the pin cell, the summary, and the STEP export. Copied into the image by its own `COPY` line. |
 | `cad_drawing.py` | Pure drawing code, no platform calls: hidden-line projection of the three views, the SVG sheet, and the CairoSVG conversion. Copied into the image by its own `COPY` line. |
-| `cad_render.py` | Pure rendering code, no platform calls: loads a STEP (named parts) or STL, cuts the sections, and draws the three-view PNG with PyVista offscreen. Copied into the image by its own `COPY` line. |
+| `cad_render.py` | Pure rendering code, no platform calls: loads a STEP (named parts), cuts the sections, and draws the three-view PNG with PyVista offscreen. Copied into the image by its own `COPY` line. |
 | `agent_card.json` | Declares the agent's name, description, and skills. The orchestrator reads this to decide when to route to you. |
 | `prompts/` | Prompt template files loaded by your agent code when prompts get too large for `agent.py`. |
 | `workflows/` | Optional agent-owned workflow definitions inserted into the served agent card. |

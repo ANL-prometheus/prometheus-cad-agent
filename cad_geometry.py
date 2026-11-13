@@ -15,10 +15,9 @@
 Nothing here talks to the platform (no artifacts, no event queue), so it is fast
 to unit-test. ``agent.py`` wires these functions into the skills.
 
-Units: every function takes plain numbers in the caller's unit. ``export_files``
+Units: every function takes plain numbers in the caller's unit. ``export_step``
 tells OpenCascade which unit those numbers are in, and the STEP file is written
 with the right scale (STEP files from OpenCascade are always stored in mm).
-STL files carry no unit; their numbers are the model's numbers.
 
 OpenCascade calls block and use the CPU: call these from a worker thread.
 """
@@ -254,22 +253,6 @@ def analytic_pin_volumes(spec: PinCellSpec) -> dict[str, float]:
     return {name: a * spec.height for name, a in area.items()}
 
 
-def cutaway(shape: bd.Shape) -> bd.Shape:
-    """The shape with its +x/+y quarter removed, so nested regions show in a preview."""
-    box = shape.bounding_box()
-    size = max(box.size.X, box.size.Y, box.size.Z) * 2 + 1
-    quarter = bd.Box(size, size, size, align=(bd.Align.MIN, bd.Align.MIN, bd.Align.CENTER))
-    quarter = quarter.moved(bd.Location((0, 0, box.center().Z)))
-    if isinstance(shape, bd.Compound) and shape.children:
-        kept = []
-        for child in shape.children:
-            cut = child - quarter
-            cut.label = child.label
-            kept.append(cut)
-        return bd.Compound(label=shape.label, children=kept)
-    return shape - quarter
-
-
 # ---------------------------------------------------------------------------
 # Summaries and export
 # ---------------------------------------------------------------------------
@@ -300,35 +283,12 @@ def safe_stem(text: str, fallback: str = "shape") -> str:
     return stem[:60] or fallback
 
 
-@dataclass
-class ExportedFiles:
-    step: Path
-    stl: Path | None
-
-
-def export_files(
-    shape: bd.Shape,
-    out_dir: Path,
-    stem: str,
-    unit: str,
-    stl: bool = True,
-    stl_shape: bd.Shape | None = None,
-) -> ExportedFiles:
-    """Write ``<stem>.step`` (exact B-rep, with part names) and, optionally,
-    ``<stem>.stl`` (a tessellated preview of ``stl_shape`` or ``shape``)."""
+def export_step(shape: bd.Shape, out_dir: Path, stem: str, unit: str) -> Path:
+    """Write ``<stem>.step``: the exact B-rep, with the part names of an assembly."""
     step_path = out_dir / f"{stem}.step"
     if not bd.export_step(shape, step_path, unit=UNITS[unit]):
         raise RuntimeError("OpenCascade could not write the STEP file.")
-    stl_path = None
-    if stl:
-        preview = stl_shape if stl_shape is not None else shape
-        box = preview.bounding_box()
-        # Chord tolerance relative to the part size: smooth but small files.
-        tolerance = max(box.diagonal, 1e-9) * 5e-4
-        stl_path = out_dir / f"{stem}.stl"
-        if not bd.export_stl(preview, stl_path, tolerance=tolerance, angular_tolerance=0.2):
-            raise RuntimeError("OpenCascade could not write the STL file.")
-    return ExportedFiles(step=step_path, stl=stl_path)
+    return step_path
 
 
 def _as_bool(value: Any) -> bool:

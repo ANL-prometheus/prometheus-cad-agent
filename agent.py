@@ -13,8 +13,8 @@
 """
 Prometheus CAD Agent.
 
-Builds simple parametric geometry with build123d and publishes it as STEP files
-(plus an STL preview that the chat's 3D viewer renders).
+Builds simple parametric geometry with build123d and publishes it as STEP files,
+and shows STEP models as PNG images (3D renders or 2D line drawings).
 
 Skills (see agent_card.json):
 
@@ -23,7 +23,7 @@ Skills (see agent_card.json):
 - ``cad_create_pin_cell``: a PWR pin cell (fuel, gap, clad, water) as a STEP
   assembly of named solids. Defaults are OpenMC's pincell example.
 - ``cad_render_views``: one PNG with front, top, and isometric views of a STEP
-  (or STL) artifact, rendered offscreen with PyVista; assemblies are sectioned.
+  artifact, rendered offscreen with PyVista; assemblies are sectioned.
 - ``cad_draw_views``: the same three views as a 2D line drawing (hidden edges
   dashed): an SVG from OpenCascade's hidden-line removal, converted with CairoSVG.
 
@@ -56,17 +56,11 @@ RENDER_SKILL = "cad_render_views"
 DRAW_SKILL = "cad_draw_views"
 PNG_MIME = "image/png"
 STEP_MIME = "model/step"
-STL_MIME = "model/stl"
 
 
 def _error(message: str, **extra: Any) -> dict[str, Any]:
     # The client-agent checks the "error" key, so it must always be non-empty.
     return {"status": "error", "error": message, **extra}
-
-
-def _want_stl(params: dict[str, Any]) -> bool:
-    value = params.get("export_stl")
-    return True if value is None else geo._as_bool(value)
 
 
 class PrometheusCADAgent(PrometheusAgent):
@@ -139,7 +133,6 @@ class PrometheusCADAgent(PrometheusAgent):
             build=lambda: geo.make_shape(shape, dims),
             stem=stem,
             unit=unit,
-            stl=_want_stl(params),
             description=f"{shape.replace('_', ' ')} ({', '.join(f'{k}={v}' for k, v in dims.items())} {unit})",
             extra={"shape": shape, "dimensions": dims},
         )
@@ -170,9 +163,6 @@ class PrometheusCADAgent(PrometheusAgent):
             build=lambda: geo.make_pin_cell(spec),
             stem=stem,
             unit=unit,
-            stl=_want_stl(params),
-            # The water box would hide the pin: the preview removes a quarter.
-            preview=geo.cutaway,
             description=f"PWR pin cell, pitch {spec.pitch} {unit}, height {spec.height} {unit}",
             extra={
                 "parameters": spec.as_dict(),
@@ -194,7 +184,7 @@ class PrometheusCADAgent(PrometheusAgent):
         if not artifact_id:
             return _error(
                 "step_artifact_id is required: a STEP file from cad_create_shape or "
-                "cad_create_pin_cell, or an uploaded STEP or STL file."
+                "cad_create_pin_cell, or an uploaded STEP file."
             )
         section = params.get("section")
         section = None if section is None else geo._as_bool(section)
@@ -331,64 +321,44 @@ class PrometheusCADAgent(PrometheusAgent):
         build,
         stem: str,
         unit: str,
-        stl: bool,
         description: str,
         extra: dict[str, Any],
-        preview=None,
     ) -> dict[str, Any]:
         with tempfile.TemporaryDirectory() as tmp:
             out_dir = Path(tmp)
 
             def work():
                 shape = build()
-                preview_shape = preview(shape) if (stl and preview) else None
-                files = geo.export_files(shape, out_dir, stem, unit, stl=stl, stl_shape=preview_shape)
-                return geo.summarize(shape), files
+                return geo.summarize(shape), geo.export_step(shape, out_dir, stem, unit)
 
             try:
                 # OpenCascade blocks: run it in a thread so the agent keeps answering.
-                summary, files = await asyncio.to_thread(work)
+                summary, step_path = await asyncio.to_thread(work)
             except geo.GeometryError as exc:
                 return _error(str(exc))
 
             await self._status(context, event_queue, "Uploading the STEP file…")
-            storage = ConnectionConfig.from_env()
             metadata = {"units": unit, **{k: v for k, v in summary.items() if k != "bounding_box"}}
             step_ref = await self.send_deeplynx_artifact(
                 context=context,
                 event_queue=event_queue,
-                file_path=files.step,
-                name=files.step.name,
+                file_path=step_path,
+                name=step_path.name,
                 description=description,
-                storage_config=storage,
+                storage_config=ConnectionConfig.from_env(),
                 mime_type=STEP_MIME,
                 tags=["cad", "step"],
                 metadata=metadata,
             )
-            stl_id = None
-            if files.stl is not None:
-                stl_ref = await self.send_deeplynx_artifact(
-                    context=context,
-                    event_queue=event_queue,
-                    file_path=files.stl,
-                    name=files.stl.name,
-                    description=f"Preview mesh of {files.step.name}"
-                    + (" (cutaway)" if preview else ""),
-                    storage_config=storage,
-                    mime_type=STL_MIME,
-                    tags=["cad", "stl", "preview"],
-                    metadata={"units": unit, "step_artifact_id": step_ref.artifact_id},
-                )
-                stl_id = stl_ref.artifact_id
 
-        message = f"Created {files.step.name} (volume {summary['volume']} {unit}^3)."
-        if stl_id:
-            message += " The STL preview renders in the chat."
+        message = (
+            f"Created {step_path.name} (volume {summary['volume']} {unit}^3). To see it, pass "
+            "step_artifact_id to cad_render_views (3D) or cad_draw_views (line drawing)."
+        )
         return {
             "status": "success",
             "message": message,
             "step_artifact_id": step_ref.artifact_id,
-            "stl_artifact_id": stl_id,
             "units": unit,
             **summary,
             **extra,

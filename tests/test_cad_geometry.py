@@ -125,15 +125,15 @@ def test_openmc_pin_cell_step_round_trip(openmc_spec, tmp_path):
     """The STEP file keeps the part names, and its scale is right: the model is in
     cm, OpenCascade writes mm, so volumes read back in mm^3 are 1000x larger."""
     cell = geo.make_pin_cell(openmc_spec)
-    files = geo.export_files(cell, tmp_path, "pin", "cm", stl=True, stl_shape=geo.cutaway(cell))
+    step = geo.export_step(cell, tmp_path, "pin", "cm")
 
-    back = bd.import_step(files.step)
+    back = bd.import_step(step)
     volumes_mm3 = {c.label: c.volume for c in back.children}
     expected = geo.analytic_pin_volumes(openmc_spec)
     assert set(volumes_mm3) == {"fuel", "gap", "clad", "water"}
     for name, cm3 in expected.items():
         assert volumes_mm3[name] == pytest.approx(cm3 * 1000, rel=1e-5)
-    assert files.stl.stat().st_size > 1000
+    assert sorted(p.suffix for p in tmp_path.iterdir()) == [".step"]  # STEP only, no STL
 
 
 def test_pin_cell_without_gap_or_water():
@@ -168,14 +168,6 @@ def test_pin_cell_errors(params, message):
         geo.PinCellSpec.from_params(params, "cm")
 
 
-def test_cutaway_removes_a_quarter(openmc_spec):
-    cell = geo.make_pin_cell(openmc_spec)
-    cut = geo.cutaway(cell)
-
-    assert [c.label for c in cut.children] == ["fuel", "gap", "clad", "water"]
-    assert cut.volume == pytest.approx(0.75 * cell.volume, rel=REL)
-
-
 # ---------------------------------------------------------------------------
 # Units, summary, export
 # ---------------------------------------------------------------------------
@@ -197,13 +189,13 @@ def test_summarize_assembly(openmc_spec):
     assert summary["bounding_box"]["max"][2] == pytest.approx(1)
 
 
-def test_export_step_in_mm_without_stl(tmp_path):
+def test_export_step_in_mm(tmp_path):
     part = geo.make_shape("box", {"length": 10, "width": 20, "height": 30})
-    files = geo.export_files(part, tmp_path, "box", "mm", stl=False)
+    step = geo.export_step(part, tmp_path, "box", "mm")
 
-    assert files.stl is None
-    assert files.step.read_text().startswith("ISO-10303-21;")
-    assert bd.import_step(files.step).volume == pytest.approx(6000, rel=REL)
+    assert step.name == "box.step"
+    assert step.read_text().startswith("ISO-10303-21;")
+    assert bd.import_step(step).volume == pytest.approx(6000, rel=REL)
 
 
 def test_safe_stem():
