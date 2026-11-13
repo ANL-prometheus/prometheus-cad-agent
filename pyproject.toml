@@ -9,6 +9,8 @@ dependencies = [
     "build123d>=0.13",
     # Offscreen PNG renders (VTK). The image needs libosmesa6 (see Dockerfile).
     "pyvista>=0.49.2",
+    # SVG -> PNG for the line drawings. The image needs libcairo2 (see Dockerfile).
+    "cairosvg>=2.9.1",
 ]
 
 [dependency-groups]

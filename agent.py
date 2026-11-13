@@ -24,9 +24,11 @@ Skills (see agent_card.json):
   assembly of named solids. Defaults are OpenMC's pincell example.
 - ``cad_render_views``: one PNG with front, top, and isometric views of a STEP
   (or STL) artifact, rendered offscreen with PyVista; assemblies are sectioned.
+- ``cad_draw_views``: the same three views as a 2D line drawing (hidden edges
+  dashed): an SVG from OpenCascade's hidden-line removal, converted with CairoSVG.
 
-The geometry lives in ``cad_geometry.py`` and the renderer in ``cad_render.py``;
-this file is the plumbing.
+The geometry lives in ``cad_geometry.py``, the renderer in ``cad_render.py``, and
+the line drawings in ``cad_drawing.py``; this file is the plumbing.
 """
 
 import asyncio
@@ -38,6 +40,7 @@ from typing import Any
 from prometheus_api.agent import EventQueue, MissingInput, PrometheusAgent, RequestContext
 from prometheus_api.storage_client import ConnectionConfig
 
+import cad_drawing
 import cad_geometry as geo
 import cad_render
 
@@ -50,6 +53,7 @@ logger = logging.getLogger(__name__)
 SHAPE_SKILL = "cad_create_shape"
 PIN_CELL_SKILL = "cad_create_pin_cell"
 RENDER_SKILL = "cad_render_views"
+DRAW_SKILL = "cad_draw_views"
 PNG_MIME = "image/png"
 STEP_MIME = "model/step"
 STL_MIME = "model/stl"
@@ -83,6 +87,7 @@ class PrometheusCADAgent(PrometheusAgent):
             SHAPE_SKILL: self._create_shape,
             PIN_CELL_SKILL: self._create_pin_cell,
             RENDER_SKILL: self._render_views,
+            DRAW_SKILL: self._draw_views,
         }.get(params.get("skill_id"))
         if handler is None:
             return _error(f"Unknown skill: {params.get('skill_id')}")
@@ -246,6 +251,72 @@ class PrometheusCADAgent(PrometheusAgent):
             "views": ["front", "top", "isometric"],
             "parts": result.parts,
             "sectioned": result.sectioned,
+        }
+
+    # ------------------------------------------------------------------
+    # cad_draw_views
+    # ------------------------------------------------------------------
+
+    async def _draw_views(
+        self, params: dict[str, Any], context: RequestContext, event_queue: EventQueue
+    ) -> dict[str, Any]:
+        artifact_id = params.get("step_artifact_id")
+        if not artifact_id:
+            return _error(
+                "step_artifact_id is required: a STEP file from cad_create_shape or "
+                "cad_create_pin_cell, or an uploaded STEP file."
+            )
+        hidden = params.get("hidden_lines")
+        hidden = True if hidden is None else geo._as_bool(hidden)
+        try:
+            width = int(params.get("width") or 1500)
+        except (TypeError, ValueError):
+            return _error("width must be a whole number of pixels.")
+
+        try:
+            path = await self.get_artifact_file_path(
+                artifact_id, context=context, artifacts=params.get("artifacts")
+            )
+        except FileNotFoundError:
+            return _error("That artifact is not in this conversation.")
+
+        title = str(params.get("title") or "").strip()
+        await self._status(context, event_queue, "Drawing the front, top, and isometric views…")
+        with tempfile.TemporaryDirectory() as tmp:
+            png = Path(tmp) / f"{geo.safe_stem(path.stem, fallback='model')}_drawing.png"
+
+            def work():
+                shape = cad_drawing.load_shape(path)
+                return cad_drawing.draw_views(shape, png, hidden_lines=hidden, title=title, width=width)
+
+            try:
+                # Hidden-line removal blocks: run it in a thread.
+                result = await asyncio.to_thread(work)
+            except (cad_drawing.DrawingError, cad_render.RenderError) as exc:
+                return _error(str(exc))
+
+            await self._status(context, event_queue, "Uploading the drawing…")
+            ref = await self.send_deeplynx_artifact(
+                context=context,
+                event_queue=event_queue,
+                file_path=png,
+                name=png.name,
+                description=f"Line drawing (front, top, isometric) of {path.name}",
+                storage_config=ConnectionConfig.from_env(),
+                mime_type=PNG_MIME,
+                tags=["cad", "drawing", "png"],
+                metadata={"source_artifact_id": str(artifact_id), "hidden_lines": hidden},
+            )
+
+        return {
+            "status": "success",
+            "message": f"Drew front, top, and isometric line views of {path.name}"
+            + (", hidden edges dashed." if hidden else "."),
+            "drawing_artifact_id": ref.artifact_id,
+            "views": ["front", "top", "isometric"],
+            "hidden_lines": hidden,
+            "visible_edges": result.visible_edges,
+            "hidden_edges": result.hidden_edges,
         }
 
     # ------------------------------------------------------------------

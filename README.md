@@ -3,8 +3,9 @@
 Parametric CAD agent for the Prometheus platform. It builds simple geometry with
 [build123d](https://github.com/gumyr/build123d) (on OpenCascade) and publishes **STEP** files,
 plus an **STL** preview that the chat's 3D mesh viewer renders (STEP shows only as a download).
-It also renders CAD models as a **PNG** with front, top, and isometric views
-([PyVista](https://pyvista.org), offscreen).
+It also shows CAD models as a **PNG** with front, top, and isometric views: shaded 3D renders
+([PyVista](https://pyvista.org), offscreen) or 2D line drawings (hidden-line removal, SVG
+converted with [CairoSVG](https://cairosvg.org)).
 
 ## Skills
 
@@ -13,6 +14,7 @@ It also renders CAD models as a **PNG** with front, top, and isometric views
 | `cad_create_shape` | One solid, centered on the origin, axis along z: `box`, `cylinder`, `tube`, `sphere`, `cone`, `torus`, `hex_prism`. Missing dimensions are asked for with a form. | `shape` (required), the dimensions of that shape, `units`, `name`, `export_stl` | `step_artifact_id`, `stl_artifact_id`, `volume`, `bounding_box`, `dimensions` |
 | `cad_create_pin_cell` | A PWR pin cell as a STEP assembly of named solids `fuel`, `gap`, `clad`, `water`. The STL preview is a cutaway (one quarter removed) so the rings show. | all optional: `fuel_radius`, `clad_inner_radius`, `clad_outer_radius`, `pitch`, `height`, `include_moderator`, `units`, `name`, `export_stl` | `step_artifact_id`, `stl_artifact_id`, `parts` (volume per region), `parameters`, `defaults_from`, `materials` |
 | `cad_render_views` | One PNG with three labeled views side by side: front, top, isometric. Assemblies are sectioned (half section in front, quarter cutaway in isometric) with a legend of the part names. | `step_artifact_id` (required; a STEP from the skills above, or an uploaded STEP or STL), `section`, `title`, `width` | `render_artifact_id`, `views`, `parts`, `sectioned` |
+| `cad_draw_views` | The same three views as a 2D line drawing at one common scale: visible edges solid, hidden edges dashed. STEP only (an STL has no exact edges). | `step_artifact_id` (required), `hidden_lines`, `title`, `width` | `drawing_artifact_id`, `views`, `hidden_lines`, `visible_edges`, `hidden_edges` |
 
 **Pin cell defaults** come from OpenMC's
 [`examples/pincell/build_xml.py`](https://github.com/openmc-dev/openmc/blob/develop/examples/pincell/build_xml.py):
@@ -32,14 +34,21 @@ tessellation, so cut faces are clean; they are on by default for assemblies and 
 solids. STL files have no B-rep and are never cut. Parts named `fuel`, `gap`, `clad`, `water`
 keep their pin cell colors; other parts get a palette color.
 
+**Line drawings.** OpenCascade's hidden-line removal (build123d `project_to_viewport`) projects
+the whole model at once for each view, so a part behind another one is drawn hidden; all three
+views use parallel projection and one common scale. The sheet is written as SVG by hand (build123d's
+`ExportSVG` writes one view per file, each at its own scale) and converted to PNG with CairoSVG,
+which needs the system Cairo library: the image installs `libcairo2`, which also brings
+fontconfig and the DejaVu fonts for the labels.
+
 **Headless rendering.** VTK picks X11, then EGL, then OSMesa at runtime. The image installs
 `libosmesa6` (a software renderer: no display, no GPU) and sets
 `VTK_DEFAULT_OPENGL_WINDOW=vtkOSOpenGLRenderWindow`. To run the tests on a host without a display,
-install OSMesa too (`apt-get install libosmesa6` on Debian/Ubuntu).
+install OSMesa and Cairo too (`apt-get install libosmesa6 libcairo2` on Debian/Ubuntu).
 
 Try in a fresh chat: *"Create a PWR pin cell like the OpenMC example and show it to me"* (the
 orchestrator chains `cad_create_pin_cell` and `cad_render_views`), or *"Make a tube 10 cm long"*
-(the skill asks for the radii).
+(the skill asks for the radii), then *"Make a line drawing of it"*.
 
 ## Files
 
@@ -47,6 +56,7 @@ orchestrator chains `cad_create_pin_cell` and `cad_render_views`), or *"Make a t
 |------|---------|
 | `agent.py` | The agent: a `PrometheusAgent` subclass; `_execute` dispatches on `skill_id`, asks for missing inputs, builds and renders in a worker thread, and uploads the STEP/STL/PNG files to DeepLynx. |
 | `cad_geometry.py` | Pure build123d code, no platform calls: the shapes, the pin cell, the cutaway, the summary, and the STEP/STL export. Copied into the image by its own `COPY` line. |
+| `cad_drawing.py` | Pure drawing code, no platform calls: hidden-line projection of the three views, the SVG sheet, and the CairoSVG conversion. Copied into the image by its own `COPY` line. |
 | `cad_render.py` | Pure rendering code, no platform calls: loads a STEP (named parts) or STL, cuts the sections, and draws the three-view PNG with PyVista offscreen. Copied into the image by its own `COPY` line. |
 | `agent_card.json` | Declares the agent's name, description, and skills. The orchestrator reads this to decide when to route to you. |
 | `prompts/` | Prompt template files loaded by your agent code when prompts get too large for `agent.py`. |

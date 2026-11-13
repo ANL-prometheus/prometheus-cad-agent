@@ -26,7 +26,7 @@ import build123d as bd
 import pytest
 
 import agent as agent_module
-from agent import PIN_CELL_SKILL, RENDER_SKILL, SHAPE_SKILL, PrometheusCADAgent
+from agent import DRAW_SKILL, PIN_CELL_SKILL, RENDER_SKILL, SHAPE_SKILL, PrometheusCADAgent
 
 AGENT_DIR = Path(__file__).resolve().parents[1]
 
@@ -74,7 +74,7 @@ def test_build_app_loads_agent_card():
     agent = _make_agent()
 
     assert agent.build_app(register_on_startup=False) is not None
-    assert {s.id for s in agent.agent_card.skills} == {SHAPE_SKILL, PIN_CELL_SKILL, RENDER_SKILL}
+    assert {s.id for s in agent.agent_card.skills} == {SHAPE_SKILL, PIN_CELL_SKILL, RENDER_SKILL, DRAW_SKILL}
 
 
 @pytest.mark.parametrize("skill_id", [None, "cad_plot_table"])
@@ -291,6 +291,69 @@ async def test_render_errors(context, event_queue, uploads, monkeypatch, tmp_pat
     _artifacts(agent, monkeypatch, {"notes": notes})
 
     result = await agent._execute({"skill_id": RENDER_SKILL, **params}, context, event_queue)
+
+    assert result["status"] == "error"
+    assert message in result["error"]
+    assert uploads == []
+
+
+# ---------------------------------------------------------------------------
+# cad_draw_views
+# ---------------------------------------------------------------------------
+
+
+async def test_draw_pin_cell(context, event_queue, uploads, monkeypatch, pin_step):
+    agent = _make_agent()
+    _artifacts(agent, monkeypatch, {"step-1": pin_step})
+
+    result = await agent._execute(
+        {"skill_id": DRAW_SKILL, "step_artifact_id": "step-1", "width": 1200}, context, event_queue
+    )
+
+    assert result["status"] == "success", result
+    assert result["drawing_artifact_id"] == "art-1"
+    assert result["views"] == ["front", "top", "isometric"]
+    assert result["hidden_lines"] is True
+    assert result["visible_edges"]["front"] == 4
+    (png,) = uploads
+    assert png["mime_type"] == "image/png"
+    assert png["name"] == "pwr_pin_cell_drawing.png"
+    assert png["png_size"][0] == 1200
+
+
+async def test_draw_without_hidden_lines(context, event_queue, uploads, monkeypatch, pin_step):
+    agent = _make_agent()
+    _artifacts(agent, monkeypatch, {"step-1": pin_step})
+
+    result = await agent._execute(
+        {"skill_id": DRAW_SKILL, "step_artifact_id": "step-1", "hidden_lines": "false", "width": 600},
+        context, event_queue,
+    )
+
+    assert result["status"] == "success", result
+    assert result["hidden_lines"] is False
+
+
+@pytest.mark.parametrize(
+    ("params", "message"),
+    [
+        ({}, "step_artifact_id is required"),
+        ({"step_artifact_id": "missing"}, "not in this conversation"),
+        ({"step_artifact_id": "mesh"}, "need a STEP file"),
+        ({"step_artifact_id": "notes"}, "neither a STEP nor an STL"),
+        ({"step_artifact_id": "notes", "width": "big"}, "width"),
+    ],
+)
+async def test_draw_errors(context, event_queue, uploads, monkeypatch, tmp_path, params, message):
+    import cad_geometry as geo
+
+    notes = tmp_path / "notes.txt"
+    notes.write_text("not a model")
+    mesh = geo.export_files(geo.make_shape("sphere", {"radius": 1}), tmp_path, "ball", "cm").stl
+    agent = _make_agent()
+    _artifacts(agent, monkeypatch, {"notes": notes, "mesh": mesh})
+
+    result = await agent._execute({"skill_id": DRAW_SKILL, **params}, context, event_queue)
 
     assert result["status"] == "error"
     assert message in result["error"]

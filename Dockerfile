@@ -30,9 +30,10 @@ WORKDIR /app
 # build123d sits on OpenCascade (the cadquery-ocp wheel), which links against
 # libGL even when nothing is rendered. PyVista (VTK) renders the PNG views
 # offscreen with OSMesa, a software renderer that needs no display or GPU.
-# trixie-slim ships neither library.
+# CairoSVG converts the line drawings with the Cairo library (it pulls in
+# fontconfig and the DejaVu fonts for the labels). trixie-slim ships none of them.
 RUN apt-get update && \
-    apt-get install -y --no-install-recommends libgl1 libosmesa6 && \
+    apt-get install -y --no-install-recommends libgl1 libosmesa6 libcairo2 && \
     rm -rf /var/lib/apt/lists/*
 # VTK would try X11 and EGL first and log warnings: go straight to OSMesa.
 ENV VTK_DEFAULT_OPENGL_WINDOW=vtkOSOpenGLRenderWindow
@@ -56,6 +57,7 @@ RUN --mount=type=cache,id=prometheus-uv-cache,target=/root/.cache/uv,sharing=loc
 COPY agent.py /app/agent.py
 COPY cad_geometry.py /app/cad_geometry.py
 COPY cad_render.py /app/cad_render.py
+COPY cad_drawing.py /app/cad_drawing.py
 COPY agent_card.json /app/agent_card.json
 COPY prompts /app/prompts
 COPY workflows /app/workflows
