@@ -36,10 +36,11 @@ keep their pin cell colors; other parts get a palette color.
 
 **Line drawings.** OpenCascade's hidden-line removal (build123d `project_to_viewport`) projects
 the whole model at once for each view, so a part behind another one is drawn hidden; all three
-views use parallel projection and one common scale. The sheet is written as SVG by hand (build123d's
-`ExportSVG` writes one view per file, each at its own scale) and converted to PNG with CairoSVG,
-which needs the system Cairo library: the image installs `libcairo2`, which also brings
-fontconfig and the DejaVu fonts for the labels.
+views use parallel projection and one common scale. Each view's 2D edges are moved to their own
+panel in one coordinate system and written with a single build123d `ExportSVG` (layers `visible`,
+dashed `hidden`, and `text`, the labels being build123d `Text` shapes), so the views share one
+scale. CairoSVG converts the SVG to PNG on white; it needs the system Cairo library: the image
+installs `libcairo2`, which also brings fontconfig and the DejaVu fonts used for the labels.
 
 **Headless rendering.** VTK picks X11, then EGL, then OSMesa at runtime. The image installs
 `libosmesa6` (a software renderer: no display, no GPU) and sets
