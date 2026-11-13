@@ -22,8 +22,11 @@ Skills (see agent_card.json):
   hexagonal prism). Missing dimensions are asked for with a form.
 - ``cad_create_pin_cell``: a PWR pin cell (fuel, gap, clad, water) as a STEP
   assembly of named solids. Defaults are OpenMC's pincell example.
+- ``cad_render_views``: one PNG with front, top, and isometric views of a STEP
+  (or STL) artifact, rendered offscreen with PyVista; assemblies are sectioned.
 
-The geometry itself lives in ``cad_geometry.py``; this file is the plumbing.
+The geometry lives in ``cad_geometry.py`` and the renderer in ``cad_render.py``;
+this file is the plumbing.
 """
 
 import asyncio
@@ -36,6 +39,7 @@ from prometheus_api.agent import EventQueue, MissingInput, PrometheusAgent, Requ
 from prometheus_api.storage_client import ConnectionConfig
 
 import cad_geometry as geo
+import cad_render
 
 logging.basicConfig(
     level=logging.INFO,
@@ -45,6 +49,8 @@ logger = logging.getLogger(__name__)
 
 SHAPE_SKILL = "cad_create_shape"
 PIN_CELL_SKILL = "cad_create_pin_cell"
+RENDER_SKILL = "cad_render_views"
+PNG_MIME = "image/png"
 STEP_MIME = "model/step"
 STL_MIME = "model/stl"
 
@@ -76,6 +82,7 @@ class PrometheusCADAgent(PrometheusAgent):
         handler = {
             SHAPE_SKILL: self._create_shape,
             PIN_CELL_SKILL: self._create_pin_cell,
+            RENDER_SKILL: self._render_views,
         }.get(params.get("skill_id"))
         if handler is None:
             return _error(f"Unknown skill: {params.get('skill_id')}")
@@ -170,6 +177,76 @@ class PrometheusCADAgent(PrometheusAgent):
                 },
             },
         )
+
+    # ------------------------------------------------------------------
+    # cad_render_views
+    # ------------------------------------------------------------------
+
+    async def _render_views(
+        self, params: dict[str, Any], context: RequestContext, event_queue: EventQueue
+    ) -> dict[str, Any]:
+        artifact_id = params.get("step_artifact_id")
+        if not artifact_id:
+            return _error(
+                "step_artifact_id is required: a STEP file from cad_create_shape or "
+                "cad_create_pin_cell, or an uploaded STEP or STL file."
+            )
+        section = params.get("section")
+        section = None if section is None else geo._as_bool(section)
+        try:
+            width = int(params.get("width") or 1500)
+        except (TypeError, ValueError):
+            return _error("width must be a whole number of pixels.")
+
+        try:
+            path = await self.get_artifact_file_path(
+                artifact_id, context=context, artifacts=params.get("artifacts")
+            )
+        except FileNotFoundError:
+            return _error("That artifact is not in this conversation.")
+
+        title = str(params.get("title") or "").strip()
+        await self._status(context, event_queue, "Rendering the front, top, and isometric views…")
+        with tempfile.TemporaryDirectory() as tmp:
+            png = Path(tmp) / f"{geo.safe_stem(path.stem, fallback='model')}_views.png"
+
+            def work():
+                parts = cad_render.load_parts(path)
+                return cad_render.render_views(parts, png, sectioned=section, title=title, width=width)
+
+            try:
+                # VTK and OpenCascade block: render in a thread.
+                result = await asyncio.to_thread(work)
+            except cad_render.RenderError as exc:
+                return _error(str(exc))
+
+            await self._status(context, event_queue, "Uploading the views…")
+            ref = await self.send_deeplynx_artifact(
+                context=context,
+                event_queue=event_queue,
+                file_path=png,
+                name=png.name,
+                description="Front, top, and isometric views"
+                + (" (sectioned)" if result.sectioned else "")
+                + f" of {path.name}",
+                storage_config=ConnectionConfig.from_env(),
+                mime_type=PNG_MIME,
+                tags=["cad", "render", "png"],
+                metadata={"source_artifact_id": str(artifact_id), "parts": result.parts},
+            )
+
+        return {
+            "status": "success",
+            "message": (
+                f"Rendered front, top, and isometric views of {path.name}"
+                + (" with section cuts" if result.sectioned else "")
+                + "."
+            ),
+            "render_artifact_id": ref.artifact_id,
+            "views": ["front", "top", "isometric"],
+            "parts": result.parts,
+            "sectioned": result.sectioned,
+        }
 
     # ------------------------------------------------------------------
     # Shared: build in a thread, export, upload

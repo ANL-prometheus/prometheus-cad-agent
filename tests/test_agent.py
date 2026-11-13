@@ -26,7 +26,7 @@ import build123d as bd
 import pytest
 
 import agent as agent_module
-from agent import PIN_CELL_SKILL, SHAPE_SKILL, PrometheusCADAgent
+from agent import PIN_CELL_SKILL, RENDER_SKILL, SHAPE_SKILL, PrometheusCADAgent
 
 AGENT_DIR = Path(__file__).resolve().parents[1]
 
@@ -50,6 +50,10 @@ def uploads(monkeypatch):
             shape = bd.import_step(path)
             record["labels"] = [c.label for c in shape.children] if shape.children else []
             record["volume"] = shape.volume
+        if path.suffix == ".png":
+            from PIL import Image
+
+            record["png_size"] = Image.open(path).size
         records.append(record)
         return SimpleNamespace(artifact_id=f"art-{len(records)}", uri="deeplynx://test")
 
@@ -70,7 +74,7 @@ def test_build_app_loads_agent_card():
     agent = _make_agent()
 
     assert agent.build_app(register_on_startup=False) is not None
-    assert {s.id for s in agent.agent_card.skills} == {SHAPE_SKILL, PIN_CELL_SKILL}
+    assert {s.id for s in agent.agent_card.skills} == {SHAPE_SKILL, PIN_CELL_SKILL, RENDER_SKILL}
 
 
 @pytest.mark.parametrize("skill_id", [None, "cad_plot_table"])
@@ -180,3 +184,114 @@ async def test_shape_errors(context, event_queue, uploads, params, message):
 
 def math_pi_r2h(r, h):
     return math.pi * r * r * h
+
+
+# ---------------------------------------------------------------------------
+# cad_render_views
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def pin_step(tmp_path):
+    import cad_geometry as geo
+
+    spec, _ = geo.PinCellSpec.from_params({}, "cm")
+    return geo.export_files(geo.make_pin_cell(spec), tmp_path, "pwr_pin_cell", "cm", stl=False).step
+
+
+def _artifacts(agent, monkeypatch, files):
+    """Make get_artifact_file_path resolve ids to local files."""
+
+    async def fake(artifact_id, **kwargs):
+        if artifact_id not in files:
+            raise FileNotFoundError(artifact_id)
+        return files[artifact_id]
+
+    monkeypatch.setattr(agent, "get_artifact_file_path", fake)
+
+
+async def test_render_pin_cell_views(context, event_queue, uploads, monkeypatch, pin_step):
+    agent = _make_agent()
+    _artifacts(agent, monkeypatch, {"step-1": pin_step})
+
+    result = await agent._execute(
+        {"skill_id": RENDER_SKILL, "step_artifact_id": "step-1", "width": 1200}, context, event_queue
+    )
+
+    assert result["status"] == "success", result
+    assert result["render_artifact_id"] == "art-1"
+    assert result["views"] == ["front", "top", "isometric"]
+    assert result["parts"] == ["fuel", "gap", "clad", "water"]
+    assert result["sectioned"] is True
+    (png,) = uploads
+    assert png["mime_type"] == "image/png"
+    assert png["name"] == "pwr_pin_cell_views.png"
+    assert png["png_size"][0] == 1200
+
+
+async def test_render_without_section(context, event_queue, uploads, monkeypatch, pin_step):
+    agent = _make_agent()
+    _artifacts(agent, monkeypatch, {"step-1": pin_step})
+
+    result = await agent._execute(
+        {"skill_id": RENDER_SKILL, "step_artifact_id": "step-1", "section": False, "width": 600},
+        context, event_queue,
+    )
+
+    assert result["status"] == "success", result
+    assert result["sectioned"] is False
+
+
+async def test_render_create_then_render_chain(context, event_queue, uploads, monkeypatch, tmp_path):
+    """What the orchestrator does for "make a tube and show it": the STEP of the
+    first skill is the input of the second."""
+    agent = _make_agent()
+    kept = {}
+    original = PrometheusCADAgent.send_deeplynx_artifact
+
+    async def keep_step(self, **kwargs):
+        ref = await original(self, **kwargs)
+        if kwargs["file_path"].suffix == ".step":
+            copy = tmp_path / kwargs["file_path"].name
+            copy.write_bytes(kwargs["file_path"].read_bytes())
+            kept[ref.artifact_id] = copy
+        return ref
+
+    monkeypatch.setattr(PrometheusCADAgent, "send_deeplynx_artifact", keep_step)
+    created = await agent._execute(
+        {"skill_id": SHAPE_SKILL, "shape": "tube", "outer_radius": 2, "inner_radius": 1, "height": 5,
+         "export_stl": False},
+        context, event_queue,
+    )
+    _artifacts(agent, monkeypatch, kept)
+
+    rendered = await agent._execute(
+        {"skill_id": RENDER_SKILL, "step_artifact_id": created["step_artifact_id"], "width": 600},
+        context, event_queue,
+    )
+
+    assert rendered["status"] == "success", rendered
+    assert rendered["parts"] == ["tube"]
+    assert rendered["sectioned"] is False
+
+
+@pytest.mark.parametrize(
+    ("params", "message"),
+    [
+        ({}, "step_artifact_id is required"),
+        ({"step_artifact_id": "missing"}, "not in this conversation"),
+        ({"step_artifact_id": "notes"}, "neither a STEP nor an STL"),
+        ({"step_artifact_id": "notes", "width": "big"}, "width"),
+    ],
+)
+async def test_render_errors(context, event_queue, uploads, monkeypatch, tmp_path, params, message):
+    notes = tmp_path / "notes.txt"
+    notes.write_text("not a model")
+    agent = _make_agent()
+    _artifacts(agent, monkeypatch, {"notes": notes})
+
+    result = await agent._execute({"skill_id": RENDER_SKILL, **params}, context, event_queue)
+
+    assert result["status"] == "error"
+    assert message in result["error"]
+    assert uploads == []

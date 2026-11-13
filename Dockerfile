@@ -28,10 +28,14 @@ ENV HTTP_PROXY=${HTTP_PROXY} \
 WORKDIR /app
 
 # build123d sits on OpenCascade (the cadquery-ocp wheel), which links against
-# libGL even when nothing is rendered. trixie-slim does not ship it.
+# libGL even when nothing is rendered. PyVista (VTK) renders the PNG views
+# offscreen with OSMesa, a software renderer that needs no display or GPU.
+# trixie-slim ships neither library.
 RUN apt-get update && \
-    apt-get install -y --no-install-recommends libgl1 && \
+    apt-get install -y --no-install-recommends libgl1 libosmesa6 && \
     rm -rf /var/lib/apt/lists/*
+# VTK would try X11 and EGL first and log warnings: go straight to OSMesa.
+ENV VTK_DEFAULT_OPENGL_WINDOW=vtkOSOpenGLRenderWindow
 
 # Tell uv (the package manager) to install into the system Python — where
 # prometheus_api already lives — rather than creating a separate virtualenv.
@@ -51,6 +55,7 @@ RUN --mount=type=cache,id=prometheus-uv-cache,target=/root/.cache/uv,sharing=loc
 # Copy agent source last so code changes don't invalidate the dependency cache.
 COPY agent.py /app/agent.py
 COPY cad_geometry.py /app/cad_geometry.py
+COPY cad_render.py /app/cad_render.py
 COPY agent_card.json /app/agent_card.json
 COPY prompts /app/prompts
 COPY workflows /app/workflows
