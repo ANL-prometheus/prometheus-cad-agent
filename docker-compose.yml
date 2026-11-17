@@ -78,6 +78,17 @@ services:
       USER_WORKER_MAX: ${USER_WORKER_MAX:-}
       USER_WORKER_IDLE_TTL: ${USER_WORKER_IDLE_TTL:-}
 
+      # Reach the platform's HTTP services directly, never through an outbound
+      # proxy. The Dockerfile bakes the build host's HTTP(S)_PROXY and NO_PROXY
+      # into the image; when that NO_PROXY lacks these names (e.g. a sandbox
+      # proxy), the proxy answers 403 for them. The proxy stays for external
+      # hosts (e.g. the LLM provider).
+      #   backend:         registration and JWKS (user identity)
+      #   deeplynx-server: STEP/PNG uploads and execution records
+      # Redis needs no entry: it is not HTTP, so proxy settings do not apply.
+      NO_PROXY: ${NO_PROXY:-localhost,127.0.0.1},backend,deeplynx-server
+      no_proxy: ${NO_PROXY:-localhost,127.0.0.1},backend,deeplynx-server
+
       # Add your own agent-specific variables here (and in .env):
       PYTHONDONTWRITEBYTECODE: 1
     # /healthz is served by the PrometheusAgent base class once uvicorn is up.
