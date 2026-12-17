@@ -1,0 +1,370 @@
+ABTR IHX MODEL v0.2.2 - UNCLEAR PARAMETERS AND ASSUMPTIONS
+=============================================================
+Model     : ihx/ (v0.2.2). Every input is in ihx/parameters.py with an inline source;
+            derived quantities are explained in ihx/design.py. The code cites the items below as
+            [Un] / [An].
+Spec      : ANL-ABR-1, "Advanced Burner Test Reactor Preconceptual Design Report" (Chang et al.),
+            OSTI 946035 (local copy: ref/ANL-ABR-1.pdf). "p.N" = PDF page N (printed page = N - 7).
+            Main IHX sources: Table II.3-5 (p.73), Fig. II.3-8 (p.72), Sec. II.3.3 text (pp.71-77),
+            Fig. II.3-10 (p.75), Sec. III.2 (pp.220-222), Fig. II.2-1 (p.50), Fig. II.2-2 (p.51).
+Support   : OSTI reports cited by number: https://www.osti.gov/biblio/<number>.
+Built     : python -m ihx (see README.md). All three models are single closed solids.
+            Key numbers: python -m ihx design.
+History   : v0.2.2 sets the return gap to 5 cm per side, the owner's decision on [A16].
+            v0.2.1 applied the independent adversarial review:
+            * Fig. II.2-2 rescaled: its "278 cm" circle is the vessel OUTER surface. Kidney mid-radius
+              220.9 -> 225.0 cm; the drawn envelope is now kept and the tube clearance solved.
+            * Baffle windows in the enlarged section sized on the bundle area.
+            * Return gap reading moved to the assumptions [A16].
+            * Wording fixes: [U1], [U4], [U12], [A1], [A14].
+
+Values that the PDF states directly and unambiguously (tube OD 1.59 cm, wall 0.889 mm, pitch 2.23 cm,
+tubesheet 75 mm, shell 19 mm, outlet riser 55.9 cm x 12.7 mm, baffle plate 6.4 mm, window D 20 cm) are
+only cited inline in parameters.py. This file covers the items a reviewer may question.
+
+How to read figure-derived numbers. Fig. II.2-2 and Fig. II.2-1 are vector drawings drawn to scale.
+Coordinates were extracted from the PDF vector paths.
+  * Fig. II.2-2 (plan view): 3.2096 cm/pt. Its scale is set by the vessel INNER circle being 278.5 cm
+    (p.277; Fig. III.5-1 dimension). Checks at that scale:
+      - core barrel 119.9 cm radius, 2.55 cm wall (p.277: 120 cm and 2.54 cm);
+      - vessel wall 5.1 cm (p.51: ~2 in);
+      - IHX shell lines 1.89-1.94 cm apart (Table II.3-5: 19 mm).
+    Each kidney centre also has partial circles (a full 27.0 cm circle, a 38.2 cm half arc and a ~245 deg
+    arc of 46.1 cm). They are not used for scaling; the 38.2 cm arc matches the downcomer ID only weakly.
+    The plug label "D 3.48 m (10')" contradicts itself and is not used. Using it, as v0.2.0 did, makes
+    every dimension ~2 % small.
+  * Fig. II.2-1 (vertical view): 4.377 cm/pt. Its 13.42 m, 10.16 m and 4.46 m dimensions agree within
+    0.1 %. It shows the vessel inner wall at 277.6 cm and the IHX axis 224.8 cm from the vessel axis.
+  * Fig. II.3-8 is schematic. Its pipes are drawn 25-40 % undersized, so it is used for layout and
+    proportions only.
+
+
+=================================================================================================
+1) UNCLEAR PARAMETERS
+   Derived, or hard to read from the PDF, but each has a decision we regard as correct.
+=================================================================================================
+
+U1  ACTIVE TUBE LENGTH = 385 cm BETWEEN THE TUBESHEET INNER FACES (total tube length 400 cm)
+    Used   : active_tube_length = 385. Tube length 385 + 2 x 7.5 = 400 cm (flush ends).
+    PDF    : Table II.3-5 "Active Tube Length 3.85 m". Sec. III.2 p.222: at least 3.5 m was needed,
+             "increased to 3.85 m ... to provide a 10% design margin".
+    Why    : the heat-transfer area of 634 m2 (Table II.3-5) is the area wetted by primary sodium:
+             3300 x pi x 1.59 cm x 3.85 m = 634.6 m2, equal within rounding. Fig. III.5-1 (p.278) labels
+             the IHX region 385 cm, and the to-scale Fig. II.2-1 shows 3.83 m between the tubesheets.
+    Flag   : "3.85 m" read as the total tube length would give 3.70 m active, 610 m2 (-3.9 %) and
+             61.67 cm baffle pitch.
+
+U2  KIDNEY PLANFORM: SHAPE, MID-RADIUS 225.0 cm, HALF-ANGLE 23.555 deg, HALF-WIDTH 34.55 cm
+    Used   : a constant-width slot with semicircular end caps. Its two arcs are concentric with the
+             vessel axis, which is the model origin.
+             * Mid-line radius 225.0 cm.
+             * Half-angle between the end-cap centres 23.555 deg.
+             * Cavity (shell inner) half-width 34.55 cm; cavity arcs r1/r2 = 190.45/259.55 cm.
+    PDF    : the text gives no dimensions. It calls the IHX "kidney-shaped", with the redan
+             "contoured (in plan view) to accommodate" it to minimise the vessel diameter (p.72).
+    Why    : measured from the to-scale Fig. II.2-2 at the corrected 3.2096 cm/pt:
+             * end-cap and downcomer centres at R = 225.3 cm, at 6.48 and 53.59 deg (47.11 deg apart;
+               angles do not depend on the scale);
+             * end-cap circles of the shell inner line r = 34.5-34.6 cm (the arcs give 34.3-34.9 cm);
+             * Fig. II.2-1 independently puts the IHX axis 224.8 cm from the vessel axis; the model
+               uses the mean, 225.0 cm.
+             Fig. II.3-8's top view also has concentric arcs, a 23.4 deg half-angle and
+             mid-radius / half-width = 5.8-6.6. The model has 6.5.
+    Flag   : the v0.1.0 kidney (r1/r2 240/305 cm) had no source and would lie outside the vessel.
+             v0.2.0 used a 2 % small scale (220.9 cm), corrected here.
+             * Fit check: outermost radius (enlarged base) 268.3 cm against the 278.5 cm vessel inner
+               radius, a 10.2 cm clearance; the upper shell clears by 17.0 cm.
+             * The report's vessel size is itself inconsistent (5.8 m p.10; 18.3 ft = 5.58 m p.51;
+               4.6 m p.52; radius 278.5 cm p.277). The two to-scale drawings agree with 278.5 cm.
+             * The Sec. III.5 RZ shielding model puts the homogenised IHX ring at 239.0 cm (p.277). That
+               is an approximate ring model and is not used.
+             * Fig. II.2-2 labels "IHX (4)" but draws the two IHXs the text describes.
+
+U3  EXACT TUBE COUNT: KEEP THE DRAWN KIDNEY, SOLVE THE TUBE-TO-SHELL CLEARANCE (0.817 cm)
+    Used   : solve_for = "lig_wall". The drawn envelope [U2] holds exactly 3300 tubes when the minimum
+             gap from the outermost tube OD to the shell or bowl wall is 0.817 cm (valid 0.808-0.826 cm).
+             The tube-to-downcomer gap stays 0.3 cm [A7].
+    Why    : the drawing fixes the envelope, the table fixes the count [U4], and the PDF says nothing
+             about the clearance. A ~0.8 cm outer clearance is realistic; v0.2.0's 0.15 cm was not.
+    Flag   : the alternatives move away from the drawing:
+             * keep 0.15 cm and solve the half-width: 33.88 cm, outside the drawn 34.3-34.9 cm;
+             * keep 0.15 cm in the drawn kidney: 3389 tubes;
+             * solve the angle instead.
+
+U4  NUMBER OF TUBES = 3300 EXACTLY
+    PDF    : Table II.3-5 "3300"; Sec. III.2 p.222 "~3300 tubes"; Figs III.2-1 to III.2-4 mark the
+             3300-tube "Current Design".
+    Why    : the table states it. Two other Table II.3-5 entries agree within rounding:
+             * heat-transfer area 634 m2 corresponds to 3297 tubes at 3.85 m;
+             * tube-sheet area 1.42 m2 corresponds to 3297 unit cells (3300 cells = 1.4212 m2).
+             The tube count is held exactly; the clearance adapts [U3].
+
+U5  BAFFLE COUNT, PITCH AND SEQUENCE: 5 PLATES AT 64.17 cm, DOUGHNUT AT BOTTOM AND TOP
+    Used   : the active length is divided into round(385/64) = 6 equal spaces of 64.17 cm, giving 5
+             plates: doughnut-disc-doughnut-disc-doughnut. Mid-planes z = 113.67, 177.83, 242.00,
+             306.17, 370.33 cm.
+    PDF    : p.75 "disk and donut-type baffle plates uniformly spaced at 64 cm intervals along the
+             length of the tube bank".
+    Why    : (Nb+1) x B = 6 x 64 = 384 cm, about the 385 cm active length. The Sec. III.2 dP
+             correlation (p.221) uses Nb and B. Both drawings show 5 plates with a doughnut at the top
+             (under the windows) and at the bottom.
+    Flag   : both drawings draw the end spaces ~0.57 x the interior pitch, which contradicts "uniformly
+             spaced"; the text is followed. An exact 64.0 cm pitch with 64.5 cm end spaces would
+             differ by 0.17 cm.
+
+U6  BAFFLE PERFORATION: 8.12 mm HOLES, 2 PER TUBE, 44.6 % POROSITY
+    Used   : round flow holes of 8.12 mm at every triangle centroid of the lattice (2 per unit cell),
+             only where tubes are (none in tube-free areas).
+             * Ligament to the tube hole 0.865 mm; between holes 4.755 mm.
+             * Porosity = open area / (unit-cell area - tube area) = 44.6 % (24.0 % of the cell).
+    PDF    : p.75 "orificed (45 % equivalent porosity)". Fig. II.3-8 label "45 % Perforation".
+             Fig. II.3-10 shows this exact centroid pattern, 2 holes per cell.
+             (The text says "As shown Table II.3-5", but the table does not list porosity.)
+    Why    : ANL's ABR-1000 design (ANL-AFCI-202, OSTI 1349893, IHX table, PDF p.103) uses the same
+             lattice and 6.4 mm plates. It lists "Baffle plate perforation (open flow area / total
+             axial flow area) 45%", "Perforation hole diameter 8.12 mm" and "Number of perforation
+             holes per IHX tube 2".
+             45 % of the TOTAL cell area would be impossible: zero ligament gives at most 35 %.
+    Flag   : (a) 44.6 % rather than 45.0 %; 8.12 mm is ANL's own number.
+             (b) The ligament is thinner than documented practice. Foster Wheeler capped perforation at
+                 33 % at the same P/D 1.4 "to maintain an acceptable ligament" (OSTI 6864979), with
+                 1.14 mm minimum ligaments (CRBRP, OSTI 5263338). A manufacturable plate would be ~33 %,
+                 but the PDF's 12.6 kPa shell-side dP assumes 45 %.
+             (c) The 6.4 mm plate is thinner than TEMA-R guidance (~9.5 mm). It is kept as specified.
+
+U8  INLET WINDOW ELEVATION: CENTRELINE 30 cm BELOW THE UPPER TUBESHEET UNDERSIDE
+    PDF    : p.73 "a series of 20 cm diameter circular openings in the shell approximately 30 cm below
+             the upper tube sheet".
+    Why    : the to-scale Fig. II.2-1 gives 29.7 cm from the tubesheet underside to the window centre.
+             Measuring from the tubesheet top face would lower the windows by 7.5 cm.
+
+U9  TABLE II.3-5 GEOMETRIC ENTRIES THAT ARE NOT MODEL TARGETS
+    * "Tube sheet - area 1.42 m2" = N x unit-cell area (Sec. III.2 p.221 definition), not the plate area.
+      The model gives 1.4212 m2. The modelled plates span the whole cavity.
+    * "Cross-sectional area 1.5 m2" and "Shell outside circumference 4.35 m" describe a CIRCULAR shell.
+      Any shape of 1.5 m2 has a perimeter of at least sqrt(4 pi x 1.5) = 4.342 m. A circle of OD
+      1.385 m has an inner area of 1.425 m2, i.e. the tube-sheet area, with no room for the downcomer.
+      The model's kidney has a perimeter of 5.99 m. ABR-1000's table shows the same circle pattern
+      (5.40 m / 2.32 m2).
+    * Sec. III.2 p.222 says "~1.6 m2 available per IHX" and "~1.5 m2" for the tube sheet. The model's
+      cavity minus downcomer is 1.524 m2, matching ~1.5 m2. Its shell outer area is 1.77 m2. The
+      downcomer alone is 0.13 m2, so the PDF's own 1.6 -> 1.5 m2 arithmetic does not add up.
+
+U10 EXIT NOZZLE POSITIONS AND LENGTH
+    Used   : two nozzles centred under the end-cap centres at (+/-89.9, 206.3) cm, projecting 20 cm
+             below the floor.
+    Why    : in Fig. II.3-8's face view the nozzle centres are +/-48.30 pt from the centre line,
+             against +/-48.39 pt for the cap centres in the top view. The stubs are drawn ~20 cm
+             (Fig. II.3-8) and ~21 cm (Fig. II.2-1) long.
+
+U11 TUBESHEET ATTACHMENT
+    Used   : the upper tubesheet overlaps half the wall (welded). The lower tubesheet and bowl touch
+             the shell nowhere; they are held by the tubes and downcomer and surrounded by the return
+             gap. The lower tubesheet edge is flush with the bowl skirt.
+    PDF    : pp.75-76 "The upper tube sheet is welded to the shroud, while the lower tube sheet floats."
+
+U12 VALUES USED ONLY IN THE DESIGN REPORT'S FLOW CHECKS (no effect on geometry)
+    m_dot 628 kg/s on each side (Table II.3-5). Sodium density 850 kg/m3 (Sec. III.2 p.220).
+    Inlet-window loss coefficient K = 1.5: the PDF gives no window coefficient. 1.5 is BORROWED from the
+    baffle-hole value "orifice hole form loss coefficient ~ 1.5" (Sec. III.2 p.221).
+
+(U7 of v0.2.0, the return gap, is now assumption A16.)
+
+
+=================================================================================================
+2) ASSUMPTIONS
+   Values the PDF does not give, or places where it contradicts itself and one option was chosen.
+=================================================================================================
+
+A1  SHELL HEIGHT 4.84 m (TABLE II.3-5), NOT 4.46 m (FIG. II.2-1)
+    Conflict: Table II.3-5 says "Shell height 4.84 m". The to-scale Fig. II.2-1 dimensions the IHX
+             "4.46m [14.7FT]" and draws ~20 cm plenums.
+    Chosen : 4.84 m, with plenums of 40.1 cm [A2].
+    For 4.84 m:
+             * ANL's successor designs leave the same ~0.84-0.91 m for heads, plenums and tubesheets:
+               ABTR 4.84 - 3.85 - 0.15 = 0.84 m; FASTER 4.96 m with the same 3.85 m tubes (OSTI
+               1345032); ABR-1000 5.88 m with 4.78 m tubes (OSTI 1349893).
+             * The same allowance on the un-margined 3.5 m bundle gives 4.49 m, i.e. the drawing's
+               4.46-4.48 m.
+             * The table's pipe lengths (10.8 m / 6.6 m) fit the drawing, but ABR-1000 repeats them as
+               "(est.)" for a 5.88 m shell, so they carry no weight.
+             * Deep headers distribute tube flow better: with ~20 cm headers the header velocity head
+               would be ~40 % of the tube-side dP.
+    Against 4.84 m (from the adversarial review):
+             * Fig. II.3-8's face view, independently of Fig. II.2-1, gives shell height / tubesheet
+               spacing = 239.16 / 205.56 pt = 1.163, i.e. 4.48 m (4.43 m after correcting its
+               over-drawn tubesheets) with ~19 cm plenums.
+             * Fig. II.2-1 already contains the 3.83 m bundle, so "the drawing predates the margin"
+               needs an extra assumption.
+             * "4.84" is a digit transposition of 4.48 m = 14.7 ft, the drawing's own label.
+    Variant: set shell_height = 446.0 AND downcomer_below_ts = 0.0. The plenums become 21.1 cm and the
+             lower header only ~9 cm deep.
+             * With downcomer_below_ts left at 4.5, the downcomer outlet curtain falls to 51 % of its
+               bore; the design now prints a warning.
+             * bowl_floor_gap = 9.0 adds 1 cm of header without throttling the nozzles.
+             * A ~9-10 cm header gives a header velocity head of ~140-170 % of the tube-side dP (the
+               head scales as 1/h^2 from the 18 % at 28.2 cm in [A2]). That is the hydraulic reason for
+               preferring 4.84 m.
+
+A2  EQUAL PLENUM SPLIT: 40.1 cm EACH
+    Used   : plenum_split = 0.5. Each plenum is (484 - 1.9 - 1.9 - 2 x 7.5 - 385) / 2 = 40.1 cm.
+    Why    : no source for the split; equal is neutral.
+    Effect : the effective lower header (inside the bowl) is 28.2 cm deep [A10]. Header velocity head
+             is ~18 % (lower) and ~10 % (upper) of the tube-side dP.
+
+A3  DOWNCOMER: 40.6 cm OD PIPE (NOT 44.6 cm), DOUBLE WALL AS AN INNER LINER WITH AN ARGON GAP
+    Conflict: Table II.3-5, the Fig. II.3-8 label and p.83 give a 40.6 cm OD x 12.7 mm downcomer (the
+             IHTS pipe). The text (p.75) says "central 44.6 cm downcomer".
+    Chosen : outer surface 40.6 cm OD x 1.27 cm. "44.6" is taken as a typo.
+             * FASTER's word-for-word copy of this sentence quotes its own table OD ("central 32.4 cm
+               downcomer", OSTI 1345032).
+             * The Fig. II.3-8 label "40.6 cm OD" points at the downcomer inside the tube bank.
+             * A 44.6 cm outer sleeve would push the riser annulus to 11 m/s, against the report's
+               "below ~7 m/sec" rule (p.83).
+             * In Fig. II.2-2 each kidney centre shows partial circles of 27.0, 38.2 and 46.1 cm. Their
+               meaning is unclear. The 46 cm arc is the only drawing evidence for an outer diameter
+               near 44.6 cm, and it is weak.
+             (p.83 also calls the pipe "16 inch Schedule 30", whose wall is not 12.7 mm; the model
+             follows the table's 12.7 mm.)
+    Double wall: p.75 "double walled with an annular gap for thermal insulation". Modelled as a 3.2 mm
+             liner inside the pipe with a sealed 3.5 mm gas gap, giving a bore of 36.72 cm (1059 cm2,
+             6.98 m/s at 850 kg/m3). The gap is closed at the bottom by a 1.27 cm ring and open at the
+             model's top cut (it continues to the head in the plant).
+             * Gas fill follows PRISM ("inert gas-filled annular section", NUREG-1368 p.177, OSTI
+               10133164) and EBR-II (17.5 mm sealed argon gap, OSTI 5475203).
+             * With argon the regenerative heat leak is ~0.02-0.07 MW, against ~2.5 MW (2 % of duty)
+               and ~230 MPa thermal stress for a single wall.
+             * Only the bore (36.72 instead of 38.06 cm) affects the fluid domains.
+    Alternative: an outer sleeve of OD 44.6 cm with a 7.9 mm wall and a 12.1 mm gap. That narrows the
+             riser annulus to 674 cm2 (11 m/s) and shrinks the room for tubes.
+    Note   : even with the 40.6 cm downcomer, the riser annulus (942 cm2) runs at 7.85 m/s, above the
+             7 m/s rule. That follows from the table's pipe sizes and is left as is.
+
+A4  EXIT NOZZLES "36 cm" = BORE DIAMETER
+    Used   : bore 36.0 cm, wall 1.9 cm (shell thickness), OD 39.8 cm.
+    Why    : the window "20 cm diameter" is a flow diameter. With a 36 cm bore the discharge loss is
+             5.5 kPa; with a 36 cm OD (bore 32.2 cm) it is 8.6 kPa, against a tight head budget [A15].
+    Alternative: 36 cm as OD, consistent with how the table gives other pipes.
+
+A5  BAFFLE CUT: 50 % OF THE BUNDLE NET FLOW AREA; DISC/DOUGHNUT SHAPE IN A KIDNEY
+    Used   : equalize_net_windows = True. Each plate blocks half of the bundle cavity area minus the
+             downcomer.
+             * The disc is the band within w of the kidney centre line; the doughnut is the ring
+               outside it.
+             * The same w = 20.52 cm is used for all plates. The lowest doughnut sits in the enlarged
+               section and reaches the enlarged wall, but its window is sized on the bundle area: the
+               extra ring above it is closed by the loft, so it is not a vertical flow path.
+    PDF    : p.75 "occlude 50 % of the vertical flow path at each plate location"; Fig. II.3-8
+             "50 % Cut". The PDF does not say how disc and doughnut are shaped in a kidney.
+    Alternatives:
+             * Gross area including the downcomer (w 19.21 cm): the disc would block only 45.9 % of
+               the flow area and the doughnut 54.1 %.
+             * Free area also excluding the tube cross-sections: w 21.18 cm.
+             * ABR-1000 defines the cut as "transverse dist. across IHX not occluded by plates" 50 %,
+               a width. That gives w = half-width / 2 = 17.27 cm.
+
+A6  TUBE-TO-BAFFLE FIT: CONTACT
+    Used   : tube holes equal the tube OD, so there is no leakage path through them.
+    Why    : the PDF is silent. A TEMA clearance (0.4 mm diametral; the clearance option is in the code)
+             would add ~4 points of open area and 3300 x 5 thin annular gaps to the CFD domain.
+
+A7  TUBE LATTICE LAYOUT AND CLEARANCES
+    Used   : straight triangular lattice (Fig. II.3-8 "Triangular Pitch"), mirror-symmetric about the YZ
+             plane, anchored on the downcomer axis with rows along X.
+             * Minimum tube-to-shell/bowl clearance 0.817 cm, solved [U3].
+             * Tube-to-downcomer clearance 0.3 cm, assumed.
+             * There is no tube-free entrance lane behind the windows.
+    Why    : not in the PDF.
+
+A8  INLET WINDOWS: 16, SINGLE ROW, EQUALLY SPACED
+    Used   : 16 openings of D 20 cm (an even number, for mirror symmetry), spaced equally along the
+             mid-wall perimeter (593 cm) including the end caps. The first sits half a pitch from the
+             top centre.
+    Why    : the PDF says only "a series of" (p.73) and asks for "minimal head loss".
+             * 16 windows give 1.47 m/s and ~1.4 kPa (K = 1.5, borrowed [U12]); 8 would give 3.0 m/s
+               and ~5.6 kPa.
+             * Minimum ligament 15.4 cm (>= D/2). 18 is the most that keeps D/2 ligaments.
+             * Lower jet velocity onto the outer tubes.
+
+A9  ENLARGED LOWER SECTION: STEP 22 cm ABOVE THE LOWEST BAFFLE, 60 deg TRANSITION
+    Used   : straight enlarged section up to z = 113.67 + 22 = 135.67 cm, then a 60 deg ruled loft
+             (from horizontal) up to z = 147.62 cm.
+    Why    : both Fig. II.2-1 and Fig. II.3-8 draw the step ~20-25 cm above the lowest baffle, which
+             sits inside the enlarged section, and draw a ~59-62 deg slope.
+    Flag   : the drawings also put the step ~64 cm above the lower tubesheet. With uniformly spaced
+             baffles that height coincides with the lowest baffle, so both drawn relations cannot hold;
+             the topology was kept. The ring between the lowest doughnut and the loft is a dead end [A5].
+
+A10 LOWER HEADER (BOWL)
+    Used   : a kidney-shaped pocket under the lower tubesheet with a 1.9 cm skirt and floor and a 5 cm
+             outer fillet, 10 cm above the shell floor. Inner depth 28.2 cm.
+    PDF    : only "header manifold" (p.75).
+    Why    : the 10 cm gap keeps the inflow curtain under the bowl (2 pi r h = 1131 cm2) larger than
+             each nozzle bore (1018 cm2).
+
+A11 DOWNCOMER OUTLET, TRUNCATIONS AND OMITTED FEATURES
+    Used   : the downcomer ends 4.5 cm below the lower tubesheet (drawings: ~4.2-4.5 cm); outlet
+             curtain 2734 cm2. The downcomer and riser are cut 20 cm above the cap; those faces are the
+             CFD inlet and outlet.
+    Omitted: bellows above the shroud (p.75); the two support pipes welded to the shroud (p.72); the
+             seal where the shell seats on the redan deck (p.75; labyrinth seal p.56); piping beyond the
+             stubs (Table II.3-5: 10.8 m / 6.6 m); thermal expansion and welds.
+
+A12 THICKNESSES AND FILLETS NOT GIVEN
+    Floor, cap, bowl and nozzle walls are all 1.9 cm (the shell thickness). Fillets: floor/wall and bowl
+    5 cm; cap 12 cm (the drawings show rounded top corners of ~15-20 cm).
+
+A13 TUBE ENDS FLUSH WITH THE OUTER TUBESHEET FACES (tube_protrusion = 0)
+
+A14 DISC/DOUGHNUT BOUNDARY CLOSE TO THE DOWNCOMER SURFACE
+    w (20.52 cm) exceeds the downcomer radius (20.30 cm) by only 2.2 mm. As a result:
+    * the two halves of each disc are joined by 2.2 mm crescents around the downcomer;
+    * each doughnut (#1, #3, #5) leaves a fluid slit up to 2.2 mm wide between its inner edge and the
+      downcomer.
+    Physically the discs would be welded to the downcomer. In the model, baffles are separate bodies held
+    by tube contact. For CFD meshing these are small local features. Moving w by about 1 cm would remove
+    them but shift the split to about 53/47 (+/-3.3 points); 0.75 cm costs about 2.5 points.
+
+A15 PRIMARY FLOW PATH NEEDS MORE HEAD THAN THE POOL LEVELS PROVIDE (spec level, not resolved)
+    Fig. II.2-1 shows the hot pool 2.04 m above the cold pool, about 17 kPa. The path through the IHX
+    needs roughly 22 kPa: bundle 12.6 kPa (Sec. III.2) + nozzle discharge ~5.5 kPa [A4] + windows
+    ~1.4 kPa [A8] + return gap ~2.5 kPa velocity head at 2.4 m/s [A16] + turns. The PDF's values are
+    kept; this is noted for CFD interpretation.
+
+A16 RETURN GAP: 5 cm PER SIDE ("10 cm wide gap" READ AS THE WIDTH SUMMED ACROSS BOTH SIDES)
+    Used   : return_gap = 5 cm radial on each side, from the outer face of the floating lower tubesheet /
+             bowl skirt to the inner wall of the enlarged shell.
+             * Enlarged cavity offset = 5 + 1.9 = 6.9 cm per side; base outer half-width 43.35 cm.
+             * Gap flow area 3074 cm2, 2.40 m/s at 628 kg/s and 850 kg/m3; velocity head ~2.5 kPa.
+             * The 60 deg loft above the base is now 11.95 cm tall (z 135.67-147.62 cm).
+    PDF    : p.73 "vents through a 10 cm wide gap around the lower tube sheet". Fig. II.3-8 "Shell Side
+             Annular Return Gap (10 cm)". The PDF does not say whether 10 cm is per side or in total.
+    Decision: owner's decision after review round 2 (2026-12-17); v0.2.0 and v0.2.1 used 10 cm per side.
+    Logic  : read as 5 cm per side because the evidence points the same way. Only the literal wording
+             supports 10 cm radial.
+             1. ANL's own usage. FASTER (OSTI 1345032, p.123) keeps this sentence but EDITS it: "...through
+                a 10 cm wide gap around the lower tube sheet that leads to a 32 cm diameter exit nozzle".
+                The nozzle details were updated and "10 cm" was kept. Its table (p.123) gives "Shell
+                outside diameter, main body/maximum 1.038/1.145 m", only 10.7 cm larger in total
+                (~5.35 cm per side). So in ANL's usage the 10 cm matches the total widening.
+                The model applies "5 cm per side" to the gap itself. Adding the 1.9 cm bowl skirt, its shell
+                widens 6.9 cm per side (13.8 cm in total). That is the upper end of what FASTER supports; a
+                strict FASTER reading would give a ~3.4 cm gap. Accepted as the owner's decision.
+             2. The ABTR drawings. Fig. II.3-8 (at its plan-consistent scale), Fig. II.2-1 and the
+                enlargement outline in Fig. II.2-2 all show only ~2.4-2.6 cm of widening per side. A 10 cm
+                radial gap needs ~12 cm per side. 5 cm per side (6.9 cm widening) is much closer.
+             3. Fit in the plant.
+                * Fig. II.2-2 draws a contour around the outer half of each kidney: arcs at
+                  R = 270.4-273.0 cm, end radii 45.4-47.4 cm; it may be the redan or deck opening the IHX
+                  is lowered through.
+                * At 5 cm per side the base (43.35 cm half-width, outer arc 268.35 cm) sits ~2 cm inside
+                  that contour and 10.2 cm from the vessel wall.
+                * At 10 cm per side the base (48.35 cm) would be ~3 cm outside the contour's inner line
+                  (~1 cm outside its outer line) and 5.2 cm from the vessel wall.
+             4. Cost. The flow is faster (2.4 instead of 1.2 m/s), adding ~1.9 kPa of velocity head. That is
+                modest beside the 12.6 kPa bundle and ~5.5 kPa nozzle discharge, but it slightly worsens
+                the over-budget flow path [A15].
+    Alternative: return_gap = 10.0 (10 cm per side, the literal reading). Gap 6304 cm2 and 1.17 m/s; base
+             half-width 48.35 cm; vessel clearance 5.2 cm; ~3 cm outside the inner line of the Fig. II.2-2
+             contour.
+    The v0.2.2 review checked this on an overlay plot of that contour, both bases and the vessel.

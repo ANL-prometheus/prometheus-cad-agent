@@ -61,6 +61,7 @@ orchestrator chains `cad_create_pin_cell` and `cad_render_views`), or *"Make a t
 | `agent_card.json` | Declares the agent's name, description, and skills. The orchestrator reads this to decide when to route to you. |
 | `prompts/` | Prompt template files loaded by your agent code when prompts get too large for `agent.py`. |
 | `workflows/` | Optional agent-owned workflow definitions inserted into the served agent card. |
+| `knowledge_base/` | Reference parametric CAD models (source only), grouped by component type; see `knowledge_base/README.md`. Not used by the agent yet and not copied into the image. |
 | `pyproject.toml` | Extra Python dependencies your code imports directly. |
 | `uv.lock` | Created by your first `uv sync`. Commit it with `pyproject.toml`; the image build fails without it. |
 | `Dockerfile` | Builds the image from the pinned `prometheus_api` base image. |
