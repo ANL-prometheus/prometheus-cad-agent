@@ -58,9 +58,13 @@ COPY agent.py /app/agent.py
 COPY cad_geometry.py /app/cad_geometry.py
 COPY cad_render.py /app/cad_render.py
 COPY cad_drawing.py /app/cad_drawing.py
+COPY cad_knowledge.py /app/cad_knowledge.py
 COPY agent_card.json /app/agent_card.json
 COPY prompts /app/prompts
 COPY workflows /app/workflows
+# Reference models searched by cad_search_knowledge_base. .dockerignore keeps out
+# anything built or downloaded inside them (STEP output, venvs, reference PDFs).
+COPY knowledge_base /app/knowledge_base
 
 # Port is configured via the AGENT_PORT environment variable (default 8000).
 EXPOSE ${AGENT_PORT}

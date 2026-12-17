@@ -26,7 +26,14 @@ import build123d as bd
 import pytest
 
 import agent as agent_module
-from agent import DRAW_SKILL, PIN_CELL_SKILL, RENDER_SKILL, SHAPE_SKILL, PrometheusCADAgent
+from agent import (
+    DRAW_SKILL,
+    KB_SKILL,
+    PIN_CELL_SKILL,
+    RENDER_SKILL,
+    SHAPE_SKILL,
+    PrometheusCADAgent,
+)
 
 AGENT_DIR = Path(__file__).resolve().parents[1]
 
@@ -74,7 +81,9 @@ def test_build_app_loads_agent_card():
     agent = _make_agent()
 
     assert agent.build_app(register_on_startup=False) is not None
-    assert {s.id for s in agent.agent_card.skills} == {SHAPE_SKILL, PIN_CELL_SKILL, RENDER_SKILL, DRAW_SKILL}
+    assert {s.id for s in agent.agent_card.skills} == {
+        SHAPE_SKILL, PIN_CELL_SKILL, RENDER_SKILL, DRAW_SKILL, KB_SKILL,
+    }
 
 
 @pytest.mark.parametrize("skill_id", [None, "cad_plot_table"])
@@ -357,3 +366,63 @@ async def test_draw_errors(context, event_queue, uploads, monkeypatch, tmp_path,
     assert result["status"] == "error"
     assert message in result["error"]
     assert uploads == []
+
+
+# ---------------------------------------------------------------------------
+# cad_search_knowledge_base
+# ---------------------------------------------------------------------------
+
+
+async def test_search_knowledge_base_finds_the_ihx(context, event_queue, uploads):
+    result = await _make_agent()._execute(
+        {
+            "skill_id": KB_SKILL,
+            "query": "I'm building a model of an IHX heat exchanger and want to see if there "
+            "are similar models in the knowledge base",
+        },
+        context, event_queue,
+    )
+
+    assert result["status"] == "success", result
+    assert result["query_terms"] == ["ihx", "heat", "exchanger"]
+    assert 1 <= len(result["matches"]) <= 3
+    best = result["matches"][0]
+    assert best["path"] == "knowledge_base/heat_exchangers/ABTR_IHX"
+    assert best["path"] in result["message"]
+    assert set(best) == {"path", "title", "summary", "matched_terms", "score", "context"}
+    assert uploads == []  # a search publishes no files
+
+
+async def test_search_knowledge_base_reads_a_plain_text_request(context, event_queue, uploads):
+    """A request whose text is not JSON reaches the skill as params["message"]."""
+    result = await _make_agent()._execute(
+        {"skill_id": KB_SKILL, "message": "intermediate heat exchanger"}, context, event_queue
+    )
+
+    assert result["status"] == "success", result
+    assert result["matches"][0]["path"] == "knowledge_base/heat_exchangers/ABTR_IHX"
+
+
+async def test_search_knowledge_base_no_related_models(context, event_queue, uploads):
+    result = await _make_agent()._execute(
+        {"skill_id": KB_SKILL, "query": "a bicycle frame"}, context, event_queue
+    )
+
+    assert result["status"] == "success", result
+    assert result["message"] == "There are no related models in the knowledge base."
+    assert result["matches"] == []
+
+
+@pytest.mark.parametrize(
+    ("params", "message"),
+    [
+        ({}, "query is required"),
+        ({"query": "   "}, "query is required"),
+        ({"query": "find similar models in the knowledge base"}, "no keywords"),
+    ],
+)
+async def test_search_knowledge_base_errors(context, event_queue, uploads, params, message):
+    result = await _make_agent()._execute({"skill_id": KB_SKILL, **params}, context, event_queue)
+
+    assert result["status"] == "error"
+    assert message in result["error"]

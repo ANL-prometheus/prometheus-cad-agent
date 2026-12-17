@@ -7,3 +7,15 @@
 **/__pycache__
 **/*.pyc
 tests
+
+# Knowledge base: the image gets the models' source, not files built or
+# downloaded inside them.
+knowledge_base/**/.venv
+knowledge_base/**/output
+knowledge_base/**/*.egg-info
+knowledge_base/**/ref
+knowledge_base/**/refs
+knowledge_base/**/*.step
+knowledge_base/**/*.stp
+knowledge_base/**/*.stl
+knowledge_base/**/*.pdf
