@@ -33,7 +33,7 @@ tessellation, so cut faces are clean; they are on by default for assemblies and 
 solids. Parts named `fuel`, `gap`, `clad`, `water`
 keep their pin cell colors; other parts get a palette color.
 
-**Line drawings.** OpenCascade's hidden-line removal (build123d `project_to_viewport`) projects
+**Line drawings.** OpenCascade's hidden-line removal (build123d `drawing_view`) projects
 the whole model at once for each view, so a part behind another one is drawn hidden; all three
 views use parallel projection and one common scale. Each view's 2D edges are moved to their own
 panel in one coordinate system and written with a single build123d `ExportSVG` (layers `visible`,
