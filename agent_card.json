@@ -1,6 +1,6 @@
 {
   "name": "Prometheus CAD Agent",
-  "description": "Builds simple parametric CAD geometry with build123d and publishes STEP files, and shows CAD models as PNG images with front, top, and isometric views: shaded 3D renders or 2D line drawings.",
+  "description": "Builds simple parametric CAD geometry with build123d and publishes STEP files, shows CAD models as PNG images with front, top, and isometric views (shaded 3D renders or 2D line drawings), and searches a knowledge base of reference CAD models for models related to a modeling task.",
   "version": "1.0.0",
   "capabilities": {
     "streaming": true,
@@ -140,6 +140,31 @@
           "width": {"type": "integer", "description": "Image width in pixels, 600 to 3000. Default: 1500."}
         },
         "required": ["step_artifact_id"]
+      }
+    },
+    {
+      "id": "cad_search_knowledge_base",
+      "name": "Search CAD Knowledge Base",
+      "description": "Search the agent's knowledge base of reference parametric CAD models (for example the intermediate heat exchanger of the Advanced Burner Test Reactor, a sodium-cooled fast reactor) for models related to a modeling task. A basic keyword search: returns up to three related models, best match first, each with its folder, title, summary, and best-matching lines, or says that there are none.",
+      "usage_notes": "Use when the user asks whether the knowledge base has models similar to what they are building, or wants a reference or example model of a reactor component or other engineered part before modeling it. Pass the modeling task in the user's words as query, keeping component names and abbreviations (e.g. IHX, intermediate heat exchanger, sodium fast reactor). The search matches keywords, not meaning: no match means no shared keywords, so retry with other names for the component if that seems likely. Builds no geometry and returns no files.",
+      "requires_approval": false,
+      "expected_duration_seconds": 2,
+      "output_format": "JSON with keys: status, message, query_terms, entries_searched, matches (at most 3, best first; each with path, title, summary, matched_terms, score, context)",
+      "tags": ["cad", "knowledge base", "search", "reference models"],
+      "examples": [
+        "I'm building a model of an IHX heat exchanger and want to see if there are similar models in the knowledge base.",
+        "Is there a reference CAD model of a sodium fast reactor component I can start from?"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "title": "Modeling task",
+            "description": "What the user is modeling, in plain words, e.g. 'an intermediate heat exchanger (IHX) for a sodium-cooled fast reactor'."
+          }
+        },
+        "required": ["query"]
       }
     }
   ]

@@ -5,7 +5,8 @@ Parametric CAD agent for the Prometheus platform. It builds simple geometry with
 (the chat shows them as downloads). It works with STEP only: no STL meshes. To see a model, it
 renders STEP files as a **PNG** with front, top, and isometric views: shaded 3D renders
 ([PyVista](https://pyvista.org), offscreen) or 2D line drawings (hidden-line removal, SVG
-converted with [CairoSVG](https://cairosvg.org)).
+converted with [CairoSVG](https://cairosvg.org)). It also searches a knowledge base of reference
+parametric CAD models ([`knowledge_base/`](knowledge_base/)) for models related to a modeling task.
 
 ## Skills
 
@@ -15,6 +16,7 @@ converted with [CairoSVG](https://cairosvg.org)).
 | `cad_create_pin_cell` | A PWR pin cell as a STEP assembly of named solids `fuel`, `gap`, `clad`, `water`. | all optional: `fuel_radius`, `clad_inner_radius`, `clad_outer_radius`, `pitch`, `height`, `include_moderator`, `units`, `name` | `step_artifact_id`, `parts` (volume per region), `parameters`, `defaults_from`, `materials` |
 | `cad_render_views` | One PNG with three labeled views side by side: front, top, isometric. Assemblies are sectioned (half section in front, quarter cutaway in isometric) with a legend of the part names. | `step_artifact_id` (required; a STEP from the skills above, or an uploaded STEP), `section`, `title`, `width` | `render_artifact_id`, `views`, `parts`, `sectioned` |
 | `cad_draw_views` | The same three views as a 2D line drawing at one common scale: visible edges solid, hidden edges dashed. | `step_artifact_id` (required), `hidden_lines`, `title`, `width` | `drawing_artifact_id`, `views`, `hidden_lines`, `visible_edges`, `hidden_edges` |
+| `cad_search_knowledge_base` | Keyword search of `knowledge_base/` for reference models related to a modeling task: at most three, best match first, or "There are no related models in the knowledge base." | `query` (required): the modeling task in plain words | `matches` (each: `path`, `title`, `summary`, `matched_terms`, `score`, `context` lines), `query_terms`, `entries_searched` |
 
 **Pin cell defaults** come from OpenMC's
 [`examples/pincell/build_xml.py`](https://github.com/openmc-dev/openmc/blob/develop/examples/pincell/build_xml.py):
@@ -33,7 +35,7 @@ tessellation, so cut faces are clean; they are on by default for assemblies and 
 solids. Parts named `fuel`, `gap`, `clad`, `water`
 keep their pin cell colors; other parts get a palette color.
 
-**Line drawings.** OpenCascade's hidden-line removal (build123d `project_to_viewport`) projects
+**Line drawings.** OpenCascade's hidden-line removal (build123d `drawing_view`) projects
 the whole model at once for each view, so a part behind another one is drawn hidden; all three
 views use parallel projection and one common scale. Each view's 2D edges are moved to their own
 panel in one coordinate system and written with a single build123d `ExportSVG` (layers `visible`,
@@ -46,9 +48,18 @@ installs `libcairo2`, which also brings fontconfig and the DejaVu fonts used for
 `VTK_DEFAULT_OPENGL_WINDOW=vtkOSOpenGLRenderWindow`. To run the tests on a host without a display,
 install OSMesa and Cairo too (`apt-get install libosmesa6 libcairo2` on Debian/Ubuntu).
 
+**Knowledge base search.** A plain keyword search (`cad_knowledge.py`), no LLM. Each folder
+`knowledge_base/<component type>/<model>/` is one model. The query's keywords are matched after
+common words and generic ones ("model", "build", "CAD", "similar") are dropped and plurals are
+folded. A keyword counts for a model when it is in the folder names or the README's title or first
+paragraph, or appears at least 3 times in the model's text files. A model is related when more than
+half of the keywords count for it. Up to three related models come back, best first, each with the
+lines that match best.
+
 Try in a fresh chat: *"Create a PWR pin cell like the OpenMC example and show it to me"* (the
 orchestrator chains `cad_create_pin_cell` and `cad_render_views`), or *"Make a tube 10 cm long"*
-(the skill asks for the radii), then *"Make a line drawing of it"*.
+(the skill asks for the radii), then *"Make a line drawing of it"*, or *"I'm building a model of
+an IHX heat exchanger; are there similar models in the knowledge base?"*.
 
 ## Files
 
@@ -58,13 +69,15 @@ orchestrator chains `cad_create_pin_cell` and `cad_render_views`), or *"Make a t
 | `cad_geometry.py` | Pure build123d code, no platform calls: the shapes, the pin cell, the summary, and the STEP export. Copied into the image by its own `COPY` line. |
 | `cad_drawing.py` | Pure drawing code, no platform calls: hidden-line projection of the three views, the SVG sheet, and the CairoSVG conversion. Copied into the image by its own `COPY` line. |
 | `cad_render.py` | Pure rendering code, no platform calls: loads a STEP (named parts), cuts the sections, and draws the three-view PNG with PyVista offscreen. Copied into the image by its own `COPY` line. |
+| `cad_knowledge.py` | Pure search code, no platform calls: the keyword search of `knowledge_base/`. Copied into the image by its own `COPY` line. |
 | `agent_card.json` | Declares the agent's name, description, and skills. The orchestrator reads this to decide when to route to you. |
 | `prompts/` | Prompt template files loaded by your agent code when prompts get too large for `agent.py`. |
 | `workflows/` | Optional agent-owned workflow definitions inserted into the served agent card. |
+| `knowledge_base/` | Reference parametric CAD models (source only), grouped by component type, searched by `cad_search_knowledge_base`; see `knowledge_base/README.md`. Copied into the image by its own `COPY` line. |
 | `pyproject.toml` | Extra Python dependencies your code imports directly. |
 | `uv.lock` | Created by your first `uv sync`. Commit it with `pyproject.toml`; the image build fails without it. |
 | `Dockerfile` | Builds the image from the pinned `prometheus_api` base image. |
-| `.dockerignore` | Keeps `.venv`, `tests/`, and `__pycache__` out of the build context, so they can't invalidate the image's `COPY` layers. |
+| `.dockerignore` | Keeps `.venv`, `tests/`, and `__pycache__` out of the build context, so they can't invalidate the image's `COPY` layers, and keeps files built or downloaded inside `knowledge_base/` (STEP output, venvs, reference PDFs) out of the image. |
 | `docker-compose.yml` | Common service definition for containerized runs. |
 | `docker-compose.net_internal.yml` | Default network include for joining the platform Docker network. |
 | `docker-compose.net_external.yml` | Network include for exposing the agent port outside Docker. |

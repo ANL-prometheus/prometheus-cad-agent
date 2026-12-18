@@ -5,8 +5,9 @@ description = "Builds simple parametric CAD geometry with build123d and publishe
 requires-python = ">=3.12"
 dependencies = [
     # CAD kernel: build123d on OpenCascade (cadquery-ocp). The image needs libgl1
-    # (see Dockerfile).
-    "build123d>=0.13",
+    # (see Dockerfile). 0.14 is the version the knowledge_base/ models were
+    # validated with; uv.lock pins 0.14.0.
+    "build123d>=0.14",
     # Offscreen PNG renders (VTK). The image needs libosmesa6 (see Dockerfile).
     "pyvista>=0.49.2",
     # SVG -> PNG for the line drawings. The image needs libcairo2 (see Dockerfile).

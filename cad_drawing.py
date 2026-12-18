@@ -18,7 +18,7 @@ with CairoSVG. Nothing here talks to the platform.
 
 How:
 
-1. OpenCascade's hidden-line removal (build123d ``project_to_viewport``) gives
+1. OpenCascade's hidden-line removal (build123d ``drawing_view``) gives
    the visible and hidden edges of the whole model for each view, flattened to
    2D. The whole assembly is projected at once, so a part behind another one is
    drawn hidden.
@@ -101,7 +101,7 @@ def project(shape: bd.Shape, view: str) -> Projection:
     distance = max(box.diagonal, 1e-9) * 4
     norm = sum(d * d for d in direction) ** 0.5
     origin = tuple(c + d / norm * distance for c, d in zip((center.X, center.Y, center.Z), direction))
-    visible, hidden = shape.project_to_viewport(origin, up, look_at=(center.X, center.Y, center.Z))
+    visible, hidden = shape.drawing_view(origin, up, look_at=(center.X, center.Y, center.Z))
     if not visible and not hidden:
         raise DrawingError(f"Nothing to draw in the {VIEW_TITLES[view].lower()} view.")
     return Projection(visible=list(visible), hidden=list(hidden))

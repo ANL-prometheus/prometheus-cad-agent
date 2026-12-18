@@ -26,9 +26,12 @@ Skills (see agent_card.json):
   artifact, rendered offscreen with PyVista; assemblies are sectioned.
 - ``cad_draw_views``: the same three views as a 2D line drawing (hidden edges
   dashed): an SVG from OpenCascade's hidden-line removal, converted with CairoSVG.
+- ``cad_search_knowledge_base``: a keyword search of ``knowledge_base/`` for
+  reference models related to a modeling task (at most three, best first).
 
-The geometry lives in ``cad_geometry.py``, the renderer in ``cad_render.py``, and
-the line drawings in ``cad_drawing.py``; this file is the plumbing.
+The geometry lives in ``cad_geometry.py``, the renderer in ``cad_render.py``, the
+line drawings in ``cad_drawing.py``, and the knowledge-base search in
+``cad_knowledge.py``; this file is the plumbing.
 """
 
 import asyncio
@@ -42,6 +45,7 @@ from prometheus_api.storage_client import ConnectionConfig
 
 import cad_drawing
 import cad_geometry as geo
+import cad_knowledge as kb
 import cad_render
 
 logging.basicConfig(
@@ -54,6 +58,7 @@ SHAPE_SKILL = "cad_create_shape"
 PIN_CELL_SKILL = "cad_create_pin_cell"
 RENDER_SKILL = "cad_render_views"
 DRAW_SKILL = "cad_draw_views"
+KB_SKILL = "cad_search_knowledge_base"
 PNG_MIME = "image/png"
 STEP_MIME = "model/step"
 
@@ -82,6 +87,7 @@ class PrometheusCADAgent(PrometheusAgent):
             PIN_CELL_SKILL: self._create_pin_cell,
             RENDER_SKILL: self._render_views,
             DRAW_SKILL: self._draw_views,
+            KB_SKILL: self._search_knowledge_base,
         }.get(params.get("skill_id"))
         if handler is None:
             return _error(f"Unknown skill: {params.get('skill_id')}")
@@ -307,6 +313,34 @@ class PrometheusCADAgent(PrometheusAgent):
             "hidden_lines": hidden,
             "visible_edges": result.visible_edges,
             "hidden_edges": result.hidden_edges,
+        }
+
+    # ------------------------------------------------------------------
+    # cad_search_knowledge_base
+    # ------------------------------------------------------------------
+
+    async def _search_knowledge_base(
+        self, params: dict[str, Any], context: RequestContext, event_queue: EventQueue
+    ) -> dict[str, Any]:
+        # A request whose text is not JSON arrives as params["message"].
+        query = str(params.get("query") or params.get("message") or "").strip()
+        if not query:
+            return _error(
+                "query is required: describe the modeling task, e.g. "
+                "'a model of an intermediate heat exchanger (IHX)'."
+            )
+        await self._status(context, event_queue, "Searching the knowledge base…")
+        try:
+            # It reads every file of the knowledge base: search in a thread.
+            result = await asyncio.to_thread(kb.search, query)
+        except kb.KnowledgeBaseError as exc:
+            return _error(str(exc))
+        return {
+            "status": "success",
+            "message": result.message,
+            "query_terms": result.query_terms,
+            "entries_searched": result.entries_searched,
+            "matches": [match.as_dict() for match in result.matches],
         }
 
     # ------------------------------------------------------------------
