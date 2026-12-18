@@ -51,8 +51,9 @@ Inlet and outlet faces are not named in the STEP files; select them by position 
 
 ## Status
 
-The model was reviewed against ANL-ABR-1, including three rounds of independent adversarial
-review (v0.2.2). This layout, one parameters file and one script, produces the same model.
+Version 0.3.0 (2026-12-18): one commented `parameters.py` and one `build_ihx.py` replace the
+earlier package. The model is identical to v0.2.2, which was reviewed against ANL-ABR-1, including
+three rounds of independent adversarial review.
 
 ## Reference
 
