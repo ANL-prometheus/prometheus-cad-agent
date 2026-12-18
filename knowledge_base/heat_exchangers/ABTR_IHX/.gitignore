@@ -1,14 +1,4 @@
-# Generated CAD: build it with `python -m ihx` (see README.md), never commit it.
-# The full-detail STEP files are 14-137 MB; GitHub rejects files over 100 MB.
+# Written by build_ihx.py. The full-detail STEP files are up to 137 MB; GitHub rejects files
+# over 100 MB.
 output/
 *.step
-*.stp
-*.stl
-
-# Reference PDFs: local copies only (download from OSTI, see README.md)
-ref/
-review/refs/
-
-# Python packaging (pip install -e .)
-*.egg-info/
-build/

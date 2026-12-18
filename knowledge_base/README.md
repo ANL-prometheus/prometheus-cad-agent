@@ -12,7 +12,8 @@ the component, the plant and the source document.
 |---|---|---|---|
 | [`heat_exchangers/ABTR_IHX`](heat_exchangers/ABTR_IHX/) | Intermediate heat exchanger of the Advanced Burner Test Reactor, a 250 MWt sodium-cooled fast reactor | ANL-ABR-1 (Argonne, 2006) | solid structure; tube-side and shell-side sodium domains |
 
-An entry stores only what is needed to build its models: the parameters, the design calculations,
-the geometry code and their documentation. Generated files (STEP, renders) and reference PDFs are
-kept out of git and out of the agent image; each entry's README says how to build the models and
-where to find the references.
+An entry is a `parameters.py`, where every input carries a comment saying what it is and how the
+value is known, and a build script that derives the other dimensions, checks them and writes the
+STEP files (see `heat_exchangers/ABTR_IHX`). Generated files (STEP, renders) and reference PDFs
+are kept out of git and out of the agent image; each entry's README says how to run it and where
+to find the references.
